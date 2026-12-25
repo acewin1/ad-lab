@@ -177,6 +177,7 @@ table.mini td{padding:6px 10px}
 .adform .h3:first-of-type{margin-top:6px}
 .adform .rules input,.adform .rules select{width:100%}
 .danger-link{color:var(--kill)}
+.sync-status{font-size:12px;color:var(--ink-3)}
 .adtoggle{display:inline-flex;align-items:center;gap:4px;margin-left:8px;font-size:12px;color:var(--ink-3);cursor:pointer;white-space:nowrap}
 .adtoggle input{accent-color:var(--blue)}
 .cid{display:block;font-size:12px;color:var(--ink-3);font-variant-numeric:tabular-nums;margin-bottom:2px}
@@ -1803,6 +1804,14 @@ function renderData() {
   el.innerHTML = `
     <h1>Import &amp; data</h1>
     <p class="lede">Bring in any sheet with the same kind of layout. The app reads the header row to work out whether a file is your creative log or your spend log and which column is which, so the column order doesn’t matter.</p>
+    <section class="panel" style="margin-bottom:16px">
+      <h2>Shared GitHub data</h2>
+      <p class="note">This page loads <code>data.json</code> from the repository when you open it, then merges new and updated records into what’s already saved in this browser. Local-only items stay. Use the button after someone commits a fresh file.</p>
+      <div class="toolbar">
+        <button class="btn" id="gh-sync">Sync from GitHub</button>
+        <span class="sync-status" id="gh-sync-status">${esc(githubSyncStatusText())}</span>
+      </div>
+    </section>
     <div class="grid2">
       <section class="panel">
         <h2>Import CSV files</h2>
@@ -1882,6 +1891,120 @@ function renderData() {
   $('#clr').addEventListener('click', () => {
     if (confirm('Delete every ad, charge, ban log entry, journal entry and linked sheet saved in this browser? Download a backup first if you might want it back.')) { const rules = state.rules; state = blank(); state.rules = rules; save(); lastLog = []; render(); toast('All data deleted.'); }
   });
+  const gh = $('#gh-sync');
+  if (gh) gh.addEventListener('click', () => syncFromGitHub({ silent: false }));
+}
+
+/* ============ Shared data.json ============ */
+const GITHUB_SYNC_KEY = STORE + '.github';
+let githubSyncing = false;
+function githubSyncMeta() {
+  try { return JSON.parse(localStorage.getItem(GITHUB_SYNC_KEY)) || {}; } catch (e) { return {}; }
+}
+function setGithubSyncMeta(meta) {
+  try { localStorage.setItem(GITHUB_SYNC_KEY, JSON.stringify(meta)); } catch (e) {}
+}
+function githubSyncStatusText() {
+  const m = githubSyncMeta();
+  if (m.at) return 'Last synced ' + new Date(m.at).toLocaleString();
+  return 'Not synced from GitHub yet';
+}
+function updateGithubSyncStatus() {
+  const el = $('#gh-sync-status');
+  if (el) el.textContent = githubSyncStatusText();
+}
+function collectionKey(kind, item) {
+  if (item == null) return '';
+  if (typeof item !== 'object') return String(item);
+  if (item.id != null && item.id !== '') return String(item.id);
+  if (kind === 'ads') return hash([item.date, item.ad || item.creative_id, item.hook, item.campaign].join('|'));
+  if (kind === 'spend') return hash([item.date, item.card, item.what, item.amount].join('|'));
+  if (kind === 'bans') return hash(['ban', item.date, item.account || item.acct, item.bc, item.reason].join('|'));
+  if (kind === 'journal') return item.date ? 'j' + item.date : hash(JSON.stringify(item));
+  if (kind === 'creatives') return 'c' + (item.creative_id || hash((item.hook || '') + (item.ad || '')));
+  if (kind === 'imports') return [item.name, item.type, item.at, item.rows].join('|');
+  if (kind === 'syncs') return String(item.url || JSON.stringify(item));
+  return hash(JSON.stringify(item));
+}
+function mergeByKey(local, incoming, kind) {
+  const list = Array.isArray(local) ? local.slice() : [];
+  if (!Array.isArray(incoming)) return list;
+  const index = new Map();
+  list.forEach((item, i) => index.set(collectionKey(kind, item), i));
+  incoming.forEach((item) => {
+    if (item == null) return;
+    const key = collectionKey(kind, item);
+    if (!key) return;
+    if (index.has(key)) list[index.get(key)] = item;
+    else { index.set(key, list.length); list.push(item); }
+  });
+  return list;
+}
+function mergeNames(local, incoming) {
+  const a = local && typeof local === 'object' && !Array.isArray(local) ? local : { accounts: [], bcs: [] };
+  const b = incoming && typeof incoming === 'object' && !Array.isArray(incoming) ? incoming : {};
+  return {
+    accounts: [...new Set([...(a.accounts || []), ...(Array.isArray(b.accounts) ? b.accounts : [])].filter(Boolean))],
+    bcs: [...new Set([...(a.bcs || []), ...(Array.isArray(b.bcs) ? b.bcs : [])].filter(Boolean))],
+  };
+}
+function isBackupShape(s) {
+  if (!s || typeof s !== 'object' || Array.isArray(s)) return false;
+  return Array.isArray(s.ads) || Array.isArray(s.spend) || Array.isArray(s.bans) || Array.isArray(s.journal)
+    || Array.isArray(s.creatives) || Array.isArray(s.ignored) || Array.isArray(s.imports) || Array.isArray(s.syncs)
+    || (s.names && typeof s.names === 'object') || (s.rules && typeof s.rules === 'object');
+}
+function applyGithubData(incoming) {
+  ['ads', 'spend', 'bans', 'journal', 'creatives', 'imports', 'syncs'].forEach((kind) => {
+    if (Array.isArray(incoming[kind])) state[kind] = mergeByKey(state[kind], incoming[kind], kind);
+  });
+  if (Array.isArray(incoming.ignored)) {
+    const remote = incoming.ignored.filter((k) => k != null && k !== '');
+    state.ignored = [...new Set([...(state.ignored || []), ...remote])];
+  }
+  if (incoming.names) state.names = mergeNames(state.names, incoming.names);
+  if (incoming.rules && typeof incoming.rules === 'object' && !Array.isArray(incoming.rules)) {
+    state.rules = { ...DEFAULT_RULES, ...(state.rules || {}), ...incoming.rules };
+  }
+  if ((state.creatives || []).length) syncCreativeAds();
+  if (state.ads.length) assignCreativeIds();
+}
+async function syncFromGitHub(opts = {}) {
+  const silent = !!opts.silent;
+  if (githubSyncing) return false;
+  githubSyncing = true;
+  const btn = $('#gh-sync');
+  if (btn) { btn.disabled = true; btn.textContent = 'Syncing…'; }
+  try {
+    const res = await fetch(`./data.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) {
+      if (!silent) { updateGithubSyncStatus(); toast('Couldn’t load data.json from GitHub.'); }
+      return false;
+    }
+    let data;
+    try { data = JSON.parse(await res.text()); }
+    catch (e) {
+      if (!silent) toast('data.json isn’t valid JSON.');
+      return false;
+    }
+    if (!isBackupShape(data)) {
+      if (!silent) toast('data.json isn’t an Ad Lab backup.');
+      return false;
+    }
+    applyGithubData(data);
+    save();
+    setGithubSyncMeta({ at: new Date().toISOString(), ok: true });
+    render();
+    if (!silent) toast('Synced from GitHub.');
+    return true;
+  } catch (e) {
+    if (!silent) { updateGithubSyncStatus(); toast('Couldn’t load data.json from GitHub.'); }
+    return false;
+  } finally {
+    githubSyncing = false;
+    const b = $('#gh-sync');
+    if (b) { b.disabled = false; b.textContent = 'Sync from GitHub'; }
+  }
 }
 
 /* ============ Files ============ */
@@ -1915,7 +2038,10 @@ if ((state.creatives || []).length) syncCreativeAds();
 if (state.ads.length && assignCreativeIds() || (state.creatives || []).length) save();
 if (!canSave) $('#saved-note').textContent = 'This preview can’t save. Download the file and open it in your browser to keep your data.';
 render();
-if (state.syncs.length) syncAll();
+(async () => {
+  await syncFromGitHub({ silent: true });
+  if (state.syncs.length) syncAll();
+})();
 </script>
 </body>
 </html>
