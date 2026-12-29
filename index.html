@@ -51,6 +51,13 @@ button,input,select{font:inherit;color:inherit}
 .platform-seg button{flex:1;text-align:center;padding:7px 6px;font-size:13px}
 .t-tiktok{background:var(--early-soft);color:var(--ink)}
 .t-meta{background:var(--blue-soft);color:var(--blue)}
+.t-recurring{background:var(--blue-soft);color:var(--blue)}
+.t-stopped{background:var(--early-soft);color:var(--early)}
+.recur-opts{margin-top:12px;padding-top:12px;border-top:1px solid var(--line-2)}
+.recur-opts[hidden]{display:none}
+.choice-row{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.choice-row label{display:flex;align-items:flex-start;gap:8px;font-size:14px;color:var(--ink);cursor:pointer}
+.choice-row input{margin-top:3px;accent-color:var(--blue)}
 main{padding:32px clamp(16px,4vw,48px) 64px;min-width:0;max-width:1280px}
 h1{font-stretch:75%;font-weight:700;font-size:34px;line-height:1.05;margin:0 0 6px;letter-spacing:-.01em}
 .lede{color:var(--ink-2);margin:0 0 28px;max-width:68ch}
@@ -272,9 +279,9 @@ svg.trend .v{fill:var(--ink);font-weight:600}
 /* ============ Storage ============ */
 const STORE = 'adlab.v1';
 const DEFAULT_RULES = { minSpend: 10, winRoas: 1.3, watchRoas: 0.8, minGroup: 10 };
-function blank() { return { ads: [], spend: [], bans: [], journal: [], creatives: [], names: { accounts: [], bcs: [] }, ignored: [], imports: [], syncs: [], rules: { ...DEFAULT_RULES } }; }
+function blank() { return { ads: [], spend: [], bans: [], journal: [], creatives: [], names: { accounts: [], bcs: [] }, ignored: [], imports: [], syncs: [], recurring: [], recurringSkips: [], rules: { ...DEFAULT_RULES } }; }
 const PLATFORM_STORE = STORE + '.platform';
-const PLATFORM_KINDS = ['ads', 'spend', 'bans', 'journal', 'creatives'];
+const PLATFORM_KINDS = ['ads', 'spend', 'bans', 'journal', 'creatives', 'recurring'];
 function normPlatform(p) {
   const t = String(p ?? '').trim();
   if (/^(meta|facebook|fb|instagram|ig)$/i.test(t)) return 'Meta';
@@ -302,6 +309,7 @@ let platformFilter = loadPlatformFilter();
 function onPlatform(x) { return platformFilter === 'Both' || platformOf(x) === platformFilter; }
 const viewAds = () => (state.ads || []).filter(onPlatform);
 const viewSpend = () => (state.spend || []).filter(onPlatform);
+const viewRecurring = () => (state.recurring || []).filter(onPlatform);
 const viewBans = () => (state.bans || []).filter(onPlatform);
 const viewJournal = () => (state.journal || []).filter(onPlatform);
 function formPlatform(existing) {
@@ -331,7 +339,12 @@ function platformEmpty(title, body) {
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE));
-    if (s) return normalizePlatforms({ ...blank(), ...s, rules: { ...DEFAULT_RULES, ...(s.rules || {}) } });
+    if (s) {
+      const out = normalizePlatforms({ ...blank(), ...s, rules: { ...DEFAULT_RULES, ...(s.rules || {}) } });
+      if (!Array.isArray(out.recurring)) out.recurring = [];
+      if (!Array.isArray(out.recurringSkips)) out.recurringSkips = [];
+      return out;
+    }
   } catch (e) {}
   return blank();
 }
@@ -373,12 +386,23 @@ function count(s) {
   const n = Number(t.replace(/[^0-9.]/g, ''));
   return Number.isNaN(n) ? null : n;
 }
-const thisYear = new Date().getFullYear(), thisMonth = new Date().getMonth() + 1;
+function nowDate() {
+  try {
+    const q = new URLSearchParams(location.search).get('today');
+    if (q && /^\d{4}-\d{2}-\d{2}$/.test(q)) {
+      const [y, m, d] = q.split('-').map(Number);
+      if (y && m >= 1 && m <= 12 && d >= 1 && d <= 31) return new Date(y, m - 1, d, 12, 0, 0);
+    }
+  } catch (e) {}
+  return new Date();
+}
 function dateKey(s) {
   const t = String(s || '').trim();
   let m;
   if ((m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return +m[1] * 10000 + +m[2] * 100 + +m[3];
   if ((m = t.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/))) {
+    const now = nowDate();
+    const thisYear = now.getFullYear(), thisMonth = now.getMonth() + 1;
     let y = m[3] ? +m[3] : (+m[1] > thisMonth + 1 ? thisYear - 1 : thisYear);
     if (y < 100) y += 2000;
     return y * 10000 + +m[1] * 100 + +m[2];
@@ -793,6 +817,7 @@ async function importFiles(files) {
       results.push({ name: f.name, ok: false, msg: /xlsx/.test(String(e && e.message)) ? 'Couldn’t load the Excel reader — check your internet connection and try again.' : 'Couldn’t read this file.' });
     }
   }
+  applyRecurringCatchUp({ silent: true });
   save();
   lastLog = results;
   const ok = results.filter((r) => r.ok && r.kind !== 'skip').length;
@@ -832,6 +857,7 @@ async function syncAll() {
       results.push({ name: s.label || s.url, ok: false, msg: s.msg });
     }
   }
+  applyRecurringCatchUp({ silent: true });
   save(); lastLog = results; render();
   toast(results.some((r) => r.ok && r.kind !== 'skip') ? 'Synced your sheet.' : 'Sync didn’t work — see Import & data.');
 }
@@ -1641,7 +1667,7 @@ function renderPatterns() {
 
 /* ---- Journal ---- */
 const jr = { date: null, q: '', platform: null };
-const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const todayISO = () => { const d = nowDate(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const prettyDate = (iso) => { const k = dateKey(iso); if (!k) return iso || 'No date'; return keyToDate(k).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); };
 function dayNumbers(iso) {
   const k = dateKey(iso); if (!k) return '';
@@ -1822,6 +1848,7 @@ function renderBans() {
     if (!text) { toast('Paste the table first.'); return; }
     const r = importText(text, 'Pasted table', importMode);
     if (!r.ok && !/\t/.test(text.split('\n')[0])) r.msg += ' If the paste came out as one cell per line, paste it into Google Sheets first, then copy it from there.';
+    applyRecurringCatchUp({ silent: true });
     save(); lastLog = [r]; toast(r.ok ? 'Imported.' : 'Couldn’t import that paste.'); render();
   });
   $('#b-save').addEventListener('click', () => {
@@ -1837,37 +1864,329 @@ function renderBans() {
   if (dl) dl.addEventListener('click', () => download('ban-log.csv', toCSV([['Date', 'Platform', 'What got hit', 'Ad account', 'BC', 'Reason', 'What was running', 'Lesson'], ...bans.map((b) => [b.date, platformOf(b), b.kind, b.account || b.acct, b.bc, b.reason, b.running, b.lesson])]), 'text/csv'));
 }
 
+/* ---- Recurring spend ---- */
+const RECUR_FREQS = ['weekly', 'monthly', 'yearly'];
+const isoFromKey = (k) => k ? String(k).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3') : '';
+const pad2 = (n) => String(n).padStart(2, '0');
+const fmtISO = (y, m, d) => `${y}-${pad2(m)}-${pad2(d)}`;
+function parseISO(iso) {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? { y: +m[1], m: +m[2], d: +m[3] } : null;
+}
+function daysInMonth(y, m) { return new Date(y, m, 0).getDate(); }
+function addDaysISO(iso, n) {
+  const p = parseISO(iso); if (!p) return '';
+  const d = new Date(p.y, p.m - 1, p.d + n);
+  return fmtISO(d.getFullYear(), d.getMonth() + 1, d.getDate());
+}
+function addMonthsISO(iso, n, anchorDay) {
+  const p = parseISO(iso); if (!p) return '';
+  const day = anchorDay || p.d;
+  let m0 = p.m - 1 + n;
+  const y = p.y + Math.floor(m0 / 12);
+  m0 = ((m0 % 12) + 12) % 12;
+  const dim = daysInMonth(y, m0 + 1);
+  return fmtISO(y, m0 + 1, Math.min(day, dim));
+}
+function addYearsISO(iso, n, anchorDay, anchorMonth) {
+  const p = parseISO(iso); if (!p) return '';
+  const y = p.y + n, m = anchorMonth || p.m, day = anchorDay || p.d;
+  return fmtISO(y, m, Math.min(day, daysInMonth(y, m)));
+}
+function spendISO(x) {
+  if (x && x.recurringDate && parseISO(x.recurringDate)) return x.recurringDate;
+  return isoFrom(x && x.date) || '';
+}
+function normWhat(s) { return String(s || '').trim().replace(/\s+/g, ' ').toLowerCase(); }
+function amountsClose(a, b) { return a != null && b != null && Math.abs(+a - +b) < 0.005; }
+function daysBetweenISO(a, b) {
+  const pa = parseISO(a), pb = parseISO(b);
+  if (!pa || !pb) return Infinity;
+  return Math.round((Date.UTC(pa.y, pa.m - 1, pa.d) - Date.UTC(pb.y, pb.m - 1, pb.d)) / 86400000);
+}
+function freqLabel(f) { return f === 'weekly' ? 'Weekly' : f === 'yearly' ? 'Yearly' : 'Monthly'; }
+function monthlyCost(rule) {
+  const amt = +rule.amount || 0;
+  if (rule.frequency === 'weekly') return amt * 52 / 12;
+  if (rule.frequency === 'yearly') return amt / 12;
+  return amt;
+}
+function occurrenceId(ruleId, iso) { return 'r-' + ruleId + '-' + iso; }
+function skipId(ruleId, iso) { return ruleId + '|' + iso; }
+function normalizeRule(rule) {
+  if (!rule || typeof rule !== 'object') return null;
+  const start = parseISO(rule.start) ? rule.start : (isoFrom(rule.start) || '');
+  if (!start) return null;
+  const p = parseISO(start);
+  const frequency = RECUR_FREQS.includes(rule.frequency) ? rule.frequency : 'monthly';
+  const status = rule.status === 'stopped' ? 'stopped' : 'active';
+  const billFrom = parseISO(rule.billFrom) ? rule.billFrom : start;
+  return {
+    ...rule,
+    id: String(rule.id || ('rec' + hash([rule.what, rule.card, start, frequency, rule.platform].join('|')))),
+    what: String(rule.what || '').trim(),
+    card: String(rule.card || '').trim(),
+    amount: rule.amount == null || rule.amount === '' ? null : +rule.amount,
+    notes: String(rule.notes || ''),
+    platform: normPlatform(rule.platform),
+    frequency,
+    start,
+    billFrom,
+    anchorDay: rule.anchorDay || p.d,
+    anchorMonth: rule.anchorMonth || p.m,
+    status,
+    catchUpPast: !!rule.catchUpPast,
+    originSpendId: rule.originSpendId || '',
+    covered: Array.isArray(rule.covered) ? [...new Set(rule.covered.filter((d) => parseISO(d)))] : [],
+  };
+}
+function normalizeRecurringState(s) {
+  s.recurring = (Array.isArray(s.recurring) ? s.recurring : []).map(normalizeRule).filter(Boolean);
+  s.recurringSkips = (Array.isArray(s.recurringSkips) ? s.recurringSkips : []).map((x) => {
+    if (!x) return null;
+    if (typeof x === 'string') {
+      const [ruleId, date] = x.split('|');
+      return ruleId && parseISO(date) ? { id: skipId(ruleId, date), ruleId, date } : null;
+    }
+    const ruleId = x.ruleId || '', date = x.date || '';
+    return ruleId && parseISO(date) ? { id: x.id || skipId(ruleId, date), ruleId, date } : null;
+  }).filter(Boolean);
+  return s;
+}
+function nthOccurrence(rule, n) {
+  if (!rule || !parseISO(rule.start) || n < 0) return '';
+  if (rule.frequency === 'weekly') return addDaysISO(rule.start, 7 * n);
+  if (rule.frequency === 'yearly') return addYearsISO(rule.start, n, rule.anchorDay, rule.anchorMonth);
+  return addMonthsISO(rule.start, n, rule.anchorDay);
+}
+function scheduledDates(rule, fromISO, toISO) {
+  const out = [];
+  if (!rule || !parseISO(rule.start) || !parseISO(toISO)) return out;
+  for (let n = 0; n < 800; n++) {
+    const cur = nthOccurrence(rule, n);
+    if (!cur || cur > toISO) break;
+    if (!fromISO || cur >= fromISO) out.push(cur);
+  }
+  return out;
+}
+function nextScheduledOnOrAfter(rule, iso) {
+  const dates = scheduledDates(rule, iso, addYearsISO(iso, 3, rule.anchorDay, rule.anchorMonth));
+  return dates[0] || '';
+}
+function nextChargeDate(rule) {
+  if (!rule || rule.status === 'stopped') return '';
+  const today = todayISO();
+  const from = rule.billFrom && rule.billFrom > today ? rule.billFrom : today;
+  let next = nextScheduledOnOrAfter(rule, from);
+  if (next === today && occurrenceCovered(rule, today)) next = nextScheduledOnOrAfter(rule, addDaysISO(today, 1));
+  if (next && rule.billFrom && next < rule.billFrom) next = nextScheduledOnOrAfter(rule, rule.billFrom);
+  return next;
+}
+function skippedSet() {
+  return new Set((state.recurringSkips || []).map((s) => skipId(s.ruleId, s.date)));
+}
+function ruleForSpend(x) {
+  if (!x) return null;
+  const rules = state.recurring || [];
+  if (x.recurringId) return rules.find((r) => r.id === x.recurringId) || null;
+  return rules.find((r) => r.originSpendId && r.originSpendId === x.id) || null;
+}
+function isRecurringSpend(x) { return !!ruleForSpend(x) || !!(x && x.recurringId); }
+function matchingCharge(rule, iso, ignoreId) {
+  const windowDays = rule.frequency === 'weekly' ? 2 : 3;
+  return (state.spend || []).find((x) => {
+    if (!x || (ignoreId && x.id === ignoreId)) return false;
+    if (rule.originSpendId && x.id === rule.originSpendId) return false;
+    if (x.recurringId && x.recurringId !== rule.id) return false;
+    if (platformOf(x) !== platformOf(rule)) return false;
+    if (normWhat(x.what) !== normWhat(rule.what)) return false;
+    if (!amountsClose(x.amount, rule.amount)) return false;
+    const d = spendISO(x);
+    return d && Math.abs(daysBetweenISO(d, iso)) <= windowDays;
+  }) || null;
+}
+function occurrenceCovered(rule, iso) {
+  if (skippedSet().has(skipId(rule.id, iso))) return true;
+  if ((rule.covered || []).includes(iso)) return true;
+  if ((state.spend || []).some((x) => x.id === occurrenceId(rule.id, iso))) return true;
+  if (rule.originSpendId) {
+    const origin = (state.spend || []).find((x) => x.id === rule.originSpendId);
+    if (origin && spendISO(origin) === iso) return true;
+    if (origin && Math.abs(daysBetweenISO(spendISO(origin), iso)) <= (rule.frequency === 'weekly' ? 2 : 3) && amountsClose(origin.amount, rule.amount) && normWhat(origin.what) === normWhat(rule.what)) return true;
+  }
+  return !!matchingCharge(rule, iso);
+}
+function rememberSkip(ruleId, iso) {
+  if (!ruleId || !parseISO(iso)) return;
+  state.recurringSkips = state.recurringSkips || [];
+  const id = skipId(ruleId, iso);
+  if (!state.recurringSkips.some((s) => s.id === id)) state.recurringSkips.push({ id, ruleId, date: iso });
+}
+function applyRecurringCatchUp(opts = {}) {
+  normalizeRecurringState(state);
+  const today = todayISO();
+  const skips = skippedSet();
+  let added = 0, covered = 0, removedDupes = 0;
+  const notes = [];
+  (state.recurring || []).forEach((rule) => {
+    if (rule.status === 'stopped' || rule.amount == null) return;
+    const from = rule.billFrom || rule.start;
+    scheduledDates(rule, from, today).forEach((iso) => {
+      if (skips.has(skipId(rule.id, iso))) return;
+      const oid = occurrenceId(rule.id, iso);
+      const existingGen = (state.spend || []).find((x) => x.id === oid);
+      const match = matchingCharge(rule, iso, oid);
+      if (match && existingGen && !existingGen.edited) {
+        state.spend = state.spend.filter((x) => x.id !== oid);
+        if (!rule.covered.includes(iso)) rule.covered.push(iso);
+        removedDupes++;
+        notes.push(`${rule.what || 'Charge'} on ${mdFromISO(iso)} kept the existing log and did not add a second copy.`);
+        return;
+      }
+      if (existingGen) return;
+      if (rule.originSpendId && iso === rule.start) return;
+      const origin = rule.originSpendId ? (state.spend || []).find((x) => x.id === rule.originSpendId) : null;
+      const originCovers = origin && spendISO(origin) && Math.abs(daysBetweenISO(spendISO(origin), iso)) <= (rule.frequency === 'weekly' ? 2 : 3)
+        && amountsClose(origin.amount, rule.amount) && normWhat(origin.what) === normWhat(rule.what);
+      if (originCovers) return;
+      if (occurrenceCovered(rule, iso) || match) {
+        if (!rule.covered.includes(iso)) rule.covered.push(iso);
+        covered++;
+        if (match) notes.push(`${rule.what || 'Charge'} on ${mdFromISO(iso)} already has a matching charge, so it was not added again.`);
+        return;
+      }
+      const rec = {
+        id: oid,
+        date: mdFromISO(iso),
+        what: rule.what,
+        card: rule.card,
+        amount: rule.amount,
+        notes: rule.notes || '',
+        source: 'Recurring',
+        platform: platformOf(rule),
+        recurringId: rule.id,
+        recurringDate: iso,
+      };
+      state.spend.push(rec);
+      added++;
+    });
+  });
+  const skipIds = new Set((state.recurringSkips || []).map((s) => occurrenceId(s.ruleId, s.date)));
+  const before = state.spend.length;
+  state.spend = (state.spend || []).filter((x) => !skipIds.has(x.id));
+  if (added || removedDupes || state.spend.length !== before) save();
+  if (!opts.silent && (added || removedDupes || notes.length)) {
+    const bits = [];
+    if (added) bits.push(`${plural(added, 'recurring charge')} added`);
+    if (removedDupes) bits.push(`${plural(removedDupes, 'duplicate')} left out`);
+    toast(bits.join('. ') + (bits.length ? '.' : notes[0] || ''));
+  }
+  return { added, covered, removedDupes, notes };
+}
+function billFromForNewRule(rule, catchUpPast) {
+  if (catchUpPast) return rule.start;
+  const today = todayISO();
+  if (rule.start >= today) return rule.start;
+  const upcoming = nextScheduledOnOrAfter(rule, today);
+  return upcoming || rule.start;
+}
+
 /* ---- Spend ---- */
-const SPEND_WHATS = ['Ad account balance', 'BC', 'Residential proxy', 'Sticky proxy', 'Domain', 'Followers'];
+const SPEND_WHATS = ['Ad account balance', 'BC', 'Residential proxy', 'Sticky proxy', 'Domain', 'Followers', 'APIFY', 'Zoho Mail Plan', 'X'];
 const spendForm = { open: false, id: null };
+const recurForm = { open: false, id: null };
 function spendFormHTML() {
   const x = spendForm.id ? state.spend.find((s) => s.id === spendForm.id) : null;
+  const linked = ruleForSpend(x);
   const whats = [...new Set([...SPEND_WHATS, ...state.spend.map((s) => (s.what || '').trim()).filter(Boolean)])];
   const cards = [...new Set(state.spend.map((s) => (s.card || '').trim()).filter(Boolean))];
+  const dateVal = x ? (isoFrom(x.recurringDate || x.date) || todayISO()) : todayISO();
+  const past = dateVal < todayISO();
   return `<section class="panel" id="spend-form" style="margin-bottom:16px">
     <div class="toolbar" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">${x ? 'Edit charge' : 'Add a charge'}</h2><button class="btn" id="sf-cancel">Cancel</button></div>
     <div class="rules">
-      <label>Date<input type="date" id="sf-date" value="${esc(x ? isoFrom(x.date) : todayISO())}"></label>
+      <label>Date<input type="date" id="sf-date" value="${esc(dateVal)}"></label>
       <label>Platform${platformSelect('sf-platform', formPlatform(x))}</label>
       <label>What it was for<input type="text" id="sf-what" list="dl-what" value="${esc(x ? x.what : '')}" autocomplete="off"></label>
       <label>Card (last 4)<input type="text" id="sf-card" list="dl-card" value="${esc(x ? x.card : '')}" autocomplete="off"></label>
       <label>Amount ($)<input type="number" id="sf-amount" min="0" step="0.01" inputmode="decimal" value="${x && x.amount != null ? x.amount : ''}"></label>
     </div>
     <label class="field" style="margin-top:10px">Notes<input type="text" id="sf-notes" value="${esc(x ? x.notes : '')}"></label>
+    ${linked ? `<p class="note" style="margin-top:12px">This charge belongs to a recurring spend. Change the amount or schedule in Recurring charges below. Editing this row only changes this one charge.</p>` : `
+    <div class="recur-opts" id="sf-recur-wrap">
+      <label class="adtoggle" style="margin-left:0"><input type="checkbox" id="sf-recurring"> Recurring</label>
+      <div id="sf-recur-opts" hidden>
+        <div class="rules" style="margin-top:10px">
+          <label>How often<select id="sf-frequency"><option value="weekly">Weekly</option><option value="monthly" selected>Monthly</option><option value="yearly">Yearly</option></select></label>
+        </div>
+        <div id="sf-catchup-wrap" ${past ? '' : 'hidden'}>
+          <p class="note" style="margin:10px 0 0">This date is in the past. Missed charges are not added unless you choose that.</p>
+          <div class="choice-row">
+            <label><input type="radio" name="sf-catchup" value="next" checked> Start from the next upcoming date</label>
+            <label><input type="radio" name="sf-catchup" value="past"> Also add missed charges from past dates</label>
+          </div>
+        </div>
+      </div>
+    </div>`}
     <div class="toolbar" style="margin:14px 0 0"><button class="btn primary" id="sf-save">${x ? 'Save changes' : 'Save charge'}</button></div>
     <datalist id="dl-what">${whats.map((w) => `<option value="${esc(w)}">`).join('')}</datalist>
     <datalist id="dl-card">${cards.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
   </section>`;
 }
+function recurFormHTML() {
+  const r = recurForm.id ? (state.recurring || []).find((x) => x.id === recurForm.id) : null;
+  if (!r) return '';
+  return `<section class="panel" id="recur-form" style="margin-bottom:16px">
+    <div class="toolbar" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Edit recurring charge</h2><button class="btn" id="rf-cancel">Cancel</button></div>
+    <p class="note">Amount, name, card and platform changes apply to future charges only. Past charges stay as they were.</p>
+    <div class="rules">
+      <label>Platform${platformSelect('rf-platform', platformOf(r))}</label>
+      <label>What it was for<input type="text" id="rf-what" value="${esc(r.what)}"></label>
+      <label>Card (last 4)<input type="text" id="rf-card" value="${esc(r.card)}"></label>
+      <label>Amount ($)<input type="number" id="rf-amount" min="0" step="0.01" inputmode="decimal" value="${r.amount != null ? r.amount : ''}"></label>
+      <label>How often<select id="rf-frequency"><option value="weekly" ${r.frequency === 'weekly' ? 'selected' : ''}>Weekly</option><option value="monthly" ${r.frequency === 'monthly' ? 'selected' : ''}>Monthly</option><option value="yearly" ${r.frequency === 'yearly' ? 'selected' : ''}>Yearly</option></select></label>
+    </div>
+    <label class="field" style="margin-top:10px">Notes<input type="text" id="rf-notes" value="${esc(r.notes || '')}"></label>
+    <div class="toolbar" style="margin:14px 0 0"><button class="btn primary" id="rf-save">Save recurring charge</button></div>
+  </section>`;
+}
+function recurringSectionHTML() {
+  const rules = [...viewRecurring()].sort((a, b) => (a.status === 'stopped') - (b.status === 'stopped') || String(a.what).localeCompare(String(b.what)));
+  if (!rules.length && !recurForm.open) return '';
+  const active = rules.filter((r) => r.status !== 'stopped');
+  const monthly = active.reduce((s, r) => s + monthlyCost(r), 0);
+  return `${recurForm.open ? recurFormHTML() : ''}
+    <section class="panel" id="recurring-section" style="margin-bottom:16px">
+      <h2>Recurring charges</h2>
+      <p class="note">${active.length ? `${usd(monthly)} a month across ${plural(active.length, 'active recurring charge')}.` : 'No active recurring charges in this view.'} Future charges are added when they come due, including any missed while the app was closed. They are not counted before that date.</p>
+      ${rules.length ? `<div class="tbl-wrap"><table id="recur-tbl"><thead><tr><th>What</th><th>Platform</th><th class="r">Amount</th><th>How often</th><th>Next charge</th><th></th></tr></thead>
+      <tbody>${rules.map((r) => {
+        const next = nextChargeDate(r);
+        const covered = (r.covered || []).filter((d) => d !== r.start).slice(-1)[0];
+        return `<tr>
+          <td>${esc(r.what) || '—'} ${r.status === 'stopped' ? '<span class="tag t-stopped">Stopped</span>' : '<span class="tag t-recurring">Recurring</span>'}${covered ? `<div class="small">A matching charge already covered ${esc(mdFromISO(covered))}, so that date was not added again.</div>` : ''}</td>
+          <td>${platformBadge(r)}</td>
+          <td class="r">${usd(r.amount)}</td>
+          <td>${esc(freqLabel(r.frequency))}</td>
+          <td>${r.status === 'stopped' ? '<span class="muted">Stopped</span>' : (next ? esc(mdFromISO(next)) + `<div class="small">${esc(next)}</div>` : '—')}</td>
+          <td class="r" style="white-space:nowrap">
+            <button class="link" data-redit="${esc(r.id)}">Edit</button>
+            ${r.status === 'stopped' ? `<button class="link" data-rresume="${esc(r.id)}">Resume</button>` : `<button class="link" data-rstop="${esc(r.id)}">Stop</button>`}
+          </td>
+        </tr>`;
+      }).join('')}</tbody></table></div>` : ''}
+    </section>`;
+}
 function renderSpend() {
   const el = $('#view');
   const spend = viewSpend(), ads = viewAds();
+  const recHTML = recurringSectionHTML();
   const head = `<div class="sum-head"><div><h1>Spend</h1></div>${spendForm.open ? '' : '<button class="btn primary" id="new-charge">Add a charge</button>'}</div><div style="height:16px"></div>`;
-  if (!state.spend.length && !spendForm.open) {
+  if (!state.spend.length && !spendForm.open && !(state.recurring || []).length) {
     el.innerHTML = `${head}${emptyState('No spend log yet', 'Add your first charge by typing it in, or import your spend log CSV.', 'charge')}`;
     bindPick(el); bindSpend(); return;
   }
-  if (!spend.length && !spendForm.open) {
+  if (!spend.length && !spendForm.open && !viewRecurring().length) {
     el.innerHTML = `${head}${platformEmpty(`No ${platformFilter === 'Both' ? '' : platformFilter + ' '}charges in this view`, 'Add a charge, or switch the platform toggle to see the others.')}`;
     bindSpend(); return;
   }
@@ -1881,17 +2200,18 @@ function renderSpend() {
   const list = [...spend].sort((a, b) => dateKey(b.date) - dateKey(a.date));
   el.innerHTML = `${head}
     ${spendForm.open ? spendFormHTML() : ''}
+    ${recHTML}
     ${spend.length ? `
     <p class="lede">${usd(total)} out across ${plural(spend.length, 'charge')}: <b>${usd(M.adSpend)} ad spend</b> (BCs and ad accounts) and <b>${usd(M.other)} other costs</b>.${ads.length && M.fromLog ? ` ${usd(adSpend)} of the ad spend shows up as spend on your ads.` : ''}</p>
     <div class="grid2">
       <section class="panel"><h2>By what it was for</h2><p class="note">Ticked categories count as ad spend in your CPA and ROAS. Untick anything that isn’t.</p>${bars(byWhat, true)}</section>
       <section class="panel"><h2>By card</h2><p class="note">From the Card column.</p>${bars(byCard)}</section>
     </div>
-    <section style="margin-top:16px"><h2>Every charge</h2><p class="note">Most recent first.</p>
+    <section style="margin-top:16px"><h2>Every charge</h2><p class="note">Most recent first. Recurring charges are marked.</p>
       <div class="tbl-wrap"><table id="spend-tbl"><thead><tr><th>Date</th><th>Platform</th><th>What</th><th>Card</th><th class="r">Amount</th><th class="hide-sm">Notes</th><th></th></tr></thead>
-      <tbody>${list.map((x) => `<tr><td>${esc(x.date)}</td><td>${platformBadge(x)}</td><td>${esc(x.what)}</td><td>${esc(x.card)}</td><td class="r">${usd(x.amount)}</td><td class="hide-sm">${esc(x.notes)}</td>
+      <tbody>${list.map((x) => `<tr><td>${esc(x.date)}</td><td>${platformBadge(x)}</td><td>${esc(x.what)}${isRecurringSpend(x) ? ' <span class="tag t-recurring">Recurring</span>' : ''}</td><td>${esc(x.card)}</td><td class="r">${usd(x.amount)}</td><td class="hide-sm">${esc(x.notes)}</td>
         <td class="r" style="white-space:nowrap"><button class="link" data-sedit="${x.id}">Edit</button><button class="link danger-link" data-sdel="${x.id}">Delete</button></td></tr>`).join('')}</tbody></table></div>
-    </section>` : ''}`;
+    </section>` : `${spendForm.open ? '' : '<p class="note">No charges in this view yet. Recurring charges will show here on the day they are due.</p>'}`}`;
   bindSpend();
 }
 function bindSpend() {
@@ -1900,24 +2220,95 @@ function bindSpend() {
     state.rules.adSpendCats = { ...(state.rules.adSpendCats || {}), [cb.dataset.adcat.toLowerCase()]: cb.checked };
     save(); renderSpend(); toast(cb.checked ? `“${cb.dataset.adcat}” now counts as ad spend.` : `“${cb.dataset.adcat}” no longer counts as ad spend.`);
   }));
-  const nb = $('#new-charge'); if (nb) nb.addEventListener('click', () => { spendForm.open = true; spendForm.id = null; renderSpend(); const w = $('#sf-what'); if (w) w.focus(); });
+  const nb = $('#new-charge'); if (nb) nb.addEventListener('click', () => { spendForm.open = true; spendForm.id = null; recurForm.open = false; renderSpend(); const w = $('#sf-what'); if (w) w.focus(); });
   const c = $('#sf-cancel'); if (c) c.addEventListener('click', () => { spendForm.open = false; spendForm.id = null; renderSpend(); });
+  const recBox = $('#sf-recurring');
+  const recOpts = $('#sf-recur-opts');
+  const catchWrap = $('#sf-catchup-wrap');
+  const syncRecurUI = () => {
+    if (recOpts) recOpts.hidden = !(recBox && recBox.checked);
+    const dateVal = $('#sf-date') && $('#sf-date').value;
+    if (catchWrap) catchWrap.hidden = !(recBox && recBox.checked && dateVal && dateVal < todayISO());
+  };
+  if (recBox) recBox.addEventListener('change', syncRecurUI);
+  const dateInp = $('#sf-date'); if (dateInp) dateInp.addEventListener('change', syncRecurUI);
+  syncRecurUI();
   const s = $('#sf-save');
   if (s) {
     const saveCharge = () => {
       const existing = spendForm.id ? state.spend.find((x) => x.id === spendForm.id) : null;
-      const rec = { ...(existing || {}), id: existing ? existing.id : 's' + hash(Date.now() + '' + Math.random()), date: mdFromISO($('#sf-date').value), what: $('#sf-what').value.trim(), card: $('#sf-card').value.trim(), amount: money($('#sf-amount').value), notes: $('#sf-notes').value.trim(), source: existing ? existing.source : 'Typed in', platform: normPlatform($('#sf-platform').value) };
+      const iso = $('#sf-date').value;
+      const rec = { ...(existing || {}), id: existing ? existing.id : 's' + hash(Date.now() + '' + Math.random()), date: mdFromISO(iso), what: $('#sf-what').value.trim(), card: $('#sf-card').value.trim(), amount: money($('#sf-amount').value), notes: $('#sf-notes').value.trim(), source: existing ? existing.source : 'Typed in', platform: normPlatform($('#sf-platform').value) };
       if (rec.amount == null) { toast('Add the amount.'); $('#sf-amount').focus(); return; }
-      if (existing) state.spend = state.spend.map((x) => (x.id === existing.id ? rec : x)); else state.spend.push(rec);
-      spendForm.open = false; spendForm.id = null; save(); toast(existing ? 'Charge updated.' : 'Charge saved.'); render();
+      if (!iso) { toast('Add the date.'); $('#sf-date').focus(); return; }
+      const makeRecurring = !ruleForSpend(existing) && $('#sf-recurring') && $('#sf-recurring').checked;
+      const futureOnly = makeRecurring && iso > todayISO();
+      if (existing) {
+        if (existing.recurringId) rec.edited = true;
+        state.spend = state.spend.map((x) => (x.id === existing.id ? rec : x));
+      } else if (!futureOnly) {
+        state.spend.push(rec);
+      }
+      if (makeRecurring) {
+        const catchUpPast = iso < todayISO() && document.querySelector('input[name="sf-catchup"]:checked') && document.querySelector('input[name="sf-catchup"]:checked').value === 'past';
+        const rule = normalizeRule({
+          id: 'rec' + hash(Date.now() + '' + Math.random()),
+          what: rec.what, card: rec.card, amount: rec.amount, notes: rec.notes, platform: rec.platform,
+          frequency: ($('#sf-frequency') && $('#sf-frequency').value) || 'monthly',
+          start: iso, status: 'active', catchUpPast, originSpendId: futureOnly ? '' : rec.id,
+        });
+        rule.billFrom = billFromForNewRule(rule, catchUpPast);
+        if (!futureOnly && iso <= todayISO() && !catchUpPast && iso < todayISO()) {
+          // the typed charge stays; later missed dates wait unless catch-up was chosen
+        }
+        state.recurring = [...(state.recurring || []), rule];
+        applyRecurringCatchUp({ silent: true });
+      }
+      spendForm.open = false; spendForm.id = null; save();
+      toast(existing ? 'Charge updated.' : (futureOnly ? 'Recurring charge saved. It will be added on the start date.' : 'Charge saved.'));
+      render();
     };
     s.addEventListener('click', saveCharge);
     $('#spend-form').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.target.tagName === 'INPUT' || e.metaKey || e.ctrlKey)) { e.preventDefault(); saveCharge(); } });
   }
-  el.querySelectorAll('[data-sedit]').forEach((b) => b.addEventListener('click', () => { spendForm.open = true; spendForm.id = b.dataset.sedit; renderSpend(); window.scrollTo(0, 0); }));
+  el.querySelectorAll('[data-sedit]').forEach((b) => b.addEventListener('click', () => { spendForm.open = true; spendForm.id = b.dataset.sedit; recurForm.open = false; renderSpend(); window.scrollTo(0, 0); }));
   el.querySelectorAll('[data-sdel]').forEach((b) => b.addEventListener('click', () => {
     if (!confirm('Delete this charge?')) return;
+    const gone = state.spend.find((x) => x.id === b.dataset.sdel);
+    if (gone && gone.recurringId && gone.recurringDate) rememberSkip(gone.recurringId, gone.recurringDate);
+    else {
+      const originRule = (state.recurring || []).find((r) => r.originSpendId === b.dataset.sdel);
+      if (originRule) rememberSkip(originRule.id, originRule.start);
+    }
     state.spend = state.spend.filter((x) => x.id !== b.dataset.sdel); save(); render(); toast('Charge deleted.');
+  }));
+  const rfCancel = $('#rf-cancel'); if (rfCancel) rfCancel.addEventListener('click', () => { recurForm.open = false; recurForm.id = null; renderSpend(); });
+  const rfSave = $('#rf-save');
+  if (rfSave) rfSave.addEventListener('click', () => {
+    const rule = (state.recurring || []).find((x) => x.id === recurForm.id);
+    if (!rule) return;
+    const amount = money($('#rf-amount').value);
+    if (amount == null) { toast('Add the amount.'); $('#rf-amount').focus(); return; }
+    rule.what = $('#rf-what').value.trim();
+    rule.card = $('#rf-card').value.trim();
+    rule.amount = amount;
+    rule.notes = $('#rf-notes').value.trim();
+    rule.platform = normPlatform($('#rf-platform').value);
+    rule.frequency = RECUR_FREQS.includes($('#rf-frequency').value) ? $('#rf-frequency').value : 'monthly';
+    recurForm.open = false; recurForm.id = null; save(); toast('Future recurring charges updated.'); render();
+  });
+  el.querySelectorAll('[data-redit]').forEach((b) => b.addEventListener('click', () => { recurForm.open = true; recurForm.id = b.dataset.redit; spendForm.open = false; renderSpend(); window.scrollTo(0, 0); }));
+  el.querySelectorAll('[data-rstop]').forEach((b) => b.addEventListener('click', () => {
+    const rule = (state.recurring || []).find((x) => x.id === b.dataset.rstop);
+    if (!rule) return;
+    rule.status = 'stopped'; rule.stoppedAt = todayISO(); save(); render(); toast('Recurring charge stopped. Past charges stay.');
+  }));
+  el.querySelectorAll('[data-rresume]').forEach((b) => b.addEventListener('click', () => {
+    const rule = (state.recurring || []).find((x) => x.id === b.dataset.rresume);
+    if (!rule) return;
+    rule.status = 'active';
+    rule.billFrom = nextScheduledOnOrAfter(rule, todayISO()) || todayISO();
+    save(); applyRecurringCatchUp({ silent: true }); render(); toast('Recurring charge resumed from the next due date.');
   }));
 }
 
@@ -2008,7 +2399,7 @@ function renderData() {
   $('#rs').addEventListener('click', () => $('#rs-file').click());
   $('#rs-file').addEventListener('change', async (e) => {
     const f = e.target.files[0]; if (!f) return;
-    try { const s = JSON.parse(await f.text()); if (!Array.isArray(s.ads)) throw 0; state = normalizePlatforms({ ...blank(), ...s, rules: { ...DEFAULT_RULES, ...(s.rules || {}) } }); save(); toast('Backup restored.'); render(); }
+    try { const s = JSON.parse(await f.text()); if (!Array.isArray(s.ads)) throw 0; state = normalizeRecurringState(normalizePlatforms({ ...blank(), ...s, rules: { ...DEFAULT_RULES, ...(s.rules || {}) } })); applyRecurringCatchUp({ silent: true }); save(); toast('Backup restored.'); render(); }
     catch { toast('That file isn’t an Ad Lab backup.'); }
   });
   $('#clr').addEventListener('click', () => {
@@ -2081,12 +2472,27 @@ function isBackupShape(s) {
   if (!s || typeof s !== 'object' || Array.isArray(s)) return false;
   return Array.isArray(s.ads) || Array.isArray(s.spend) || Array.isArray(s.bans) || Array.isArray(s.journal)
     || Array.isArray(s.creatives) || Array.isArray(s.ignored) || Array.isArray(s.imports) || Array.isArray(s.syncs)
+    || Array.isArray(s.recurring) || Array.isArray(s.recurringSkips)
     || (s.names && typeof s.names === 'object') || (s.rules && typeof s.rules === 'object');
 }
+function mergeRecurring(local, incoming) {
+  const prev = new Map((local || []).map((r) => [r.id, r]));
+  const merged = mergeByKey(local, incoming, 'recurring').map(normalizeRule).filter(Boolean);
+  return merged.map((r) => {
+    const old = prev.get(r.id);
+    if (old) r.covered = [...new Set([...(old.covered || []), ...(r.covered || [])])];
+    return r;
+  });
+}
+function dropSkippedSpend() {
+  const skipIds = new Set((state.recurringSkips || []).map((s) => occurrenceId(s.ruleId, s.date)));
+  state.spend = (state.spend || []).filter((x) => !skipIds.has(x.id));
+}
 function applyGithubData(incoming) {
-  ['ads', 'spend', 'bans', 'journal', 'creatives', 'imports', 'syncs'].forEach((kind) => {
+  ['ads', 'spend', 'bans', 'journal', 'creatives', 'imports', 'syncs', 'recurringSkips'].forEach((kind) => {
     if (Array.isArray(incoming[kind])) state[kind] = mergeByKey(state[kind], incoming[kind], kind);
   });
+  if (Array.isArray(incoming.recurring)) state.recurring = mergeRecurring(state.recurring, incoming.recurring);
   if (Array.isArray(incoming.ignored)) {
     const remote = incoming.ignored.filter((k) => k != null && k !== '');
     state.ignored = [...new Set([...(state.ignored || []), ...remote])];
@@ -2096,6 +2502,8 @@ function applyGithubData(incoming) {
     state.rules = { ...DEFAULT_RULES, ...(state.rules || {}), ...incoming.rules };
   }
   normalizePlatforms(state);
+  normalizeRecurringState(state);
+  dropSkippedSpend();
   if ((state.creatives || []).length) syncCreativeAds();
   if (state.ads.length) assignCreativeIds();
 }
@@ -2122,6 +2530,7 @@ async function syncFromGitHub(opts = {}) {
       return false;
     }
     applyGithubData(data);
+    applyRecurringCatchUp({ silent: true });
     save();
     setGithubSyncMeta({ at: new Date().toISOString(), ok: true });
     render();
@@ -2165,12 +2574,16 @@ window.addEventListener('drop', (e) => {
 });
 
 normalizePlatforms(state);
+normalizeRecurringState(state);
+applyRecurringCatchUp({ silent: true });
 if ((state.creatives || []).length) syncCreativeAds();
 if (state.ads.length && assignCreativeIds() || (state.creatives || []).length) save();
 if (!canSave) $('#saved-note').textContent = 'This preview can’t save. Download the file and open it in your browser to keep your data.';
 render();
 (async () => {
   await syncFromGitHub({ silent: true });
+  applyRecurringCatchUp({ silent: true });
+  render();
   if (state.syncs.length) syncAll();
 })();
 </script>
