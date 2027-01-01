@@ -344,6 +344,7 @@ a.btn.lib:hover{background:var(--line-2);color:var(--ink);border-color:var(--ink
 .pass-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;max-width:420px;width:100%}
 .pass-card h2{margin:0 0 8px}
 .pass-card input{width:100%;margin:12px 0}
+.unsynced-banner{margin:0 0 14px;padding:10px 12px;border:1px solid var(--watch);border-radius:var(--radius-sm);background:var(--watch-soft);color:var(--ink);font-size:14px}
 
 @media (max-width:760px){
   .app{grid-template-columns:1fr}
@@ -486,17 +487,45 @@ function setPlatformFilter(v) {
 function platformEmpty(title, body) {
   return `<div class="panel empty"><h2>${esc(title)}</h2><p class="note">${esc(body)}</p></div>`;
 }
-function load() {
+function migrateStoredShape(s) {
+  if (!s || typeof s !== 'object') return null;
+  const out = { ...s };
+  if (!Array.isArray(out.spend) && Array.isArray(out.charges)) out.spend = out.charges;
+  if (!Array.isArray(out.spend) && Array.isArray(out.spendLog)) out.spend = out.spendLog;
+  if (!Array.isArray(out.ads) && Array.isArray(out.runs)) out.ads = out.runs;
+  if ((!out.names || typeof out.names !== 'object') && (Array.isArray(out.accounts) || Array.isArray(out.cards))) {
+    out.names = { accounts: out.accounts || [], bcs: out.bcs || out.cards || [] };
+  }
+  if (out.rules && out.rules.adSpendCats == null && out.adSpendCats) out.rules = { ...out.rules, adSpendCats: out.adSpendCats };
+  if (!out.rules && out.adSpendCats) out.rules = { adSpendCats: out.adSpendCats };
+  return out;
+}
+function readStoredCandidates() {
+  const found = [];
+  const keys = [STORE, 'adlab', 'adlab.v0', 'adlab.spend'];
   try {
-    const s = JSON.parse(localStorage.getItem(STORE));
-    if (s) {
-      const out = normalizePlatforms({ ...blank(), ...s, rules: { ...DEFAULT_RULES, ...(s.rules || {}) } });
-      if (!Array.isArray(out.recurring)) out.recurring = [];
-      if (!Array.isArray(out.recurringSkips)) out.recurringSkips = [];
-      return archiveSheetSyncs(normalizePipeline(out));
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith('adlab') && !keys.includes(key)) keys.push(key);
     }
+    keys.forEach((key) => {
+      try {
+        const parsed = migrateStoredShape(JSON.parse(localStorage.getItem(key)));
+        if (parsed && (Array.isArray(parsed.ads) || Array.isArray(parsed.spend) || Array.isArray(parsed.journal) || parsed.rules)) found.push(parsed);
+      } catch (e) {}
+    });
   } catch (e) {}
-  return archiveSheetSyncs(normalizePipeline(blank()));
+  return found;
+}
+function load() {
+  const found = readStoredCandidates();
+  if (!found.length) return archiveSheetSyncs(normalizePipeline(blank()));
+  let merged = blank();
+  found.forEach((s) => { merged = mergeLocalStates(merged, s); });
+  const out = normalizePlatforms({ ...blank(), ...merged, rules: { ...DEFAULT_RULES, ...(merged.rules || {}) } });
+  if (!Array.isArray(out.recurring)) out.recurring = [];
+  if (!Array.isArray(out.recurringSkips)) out.recurringSkips = [];
+  return archiveSheetSyncs(normalizePipeline(out));
 }
 const ARCHIVE_KINDS = ['ads', 'spend', 'bans', 'journal', 'creatives', 'imports', 'recurring', 'recurringSkips', 'winners', 'breakdowns', 'playbook', 'briefs', 'creativeAssets', 'unmatchedSavedFiles', 'syncsArchived'];
 function stashArchived(s) {
@@ -1105,6 +1134,18 @@ function render() {
   if ($('#c-briefs')) $('#c-briefs').textContent = briefsN ? int(briefsN) : '';
   if ($('#c-assets')) $('#c-assets').textContent = assetsN ? int(assetsN) : '';
   VIEWS[view]();
+  const bannerText = unsyncedBannerText();
+  let banner = $('#unsynced-banner');
+  if (bannerText) {
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'unsynced-banner';
+      banner.className = 'unsynced-banner';
+      $('#view').prepend(banner);
+    }
+    banner.hidden = false;
+    banner.textContent = bannerText;
+  } else if (banner) banner.remove();
 }
 
 function emptyState(title, body, action) {
@@ -2600,7 +2641,7 @@ function renderData() {
 const GH_TOKEN_KEY = STORE + '.githubToken';
 const GH_QUEUE_KEY = STORE + '.githubSaveQueue';
 const GH_REPO = 'acewin1/ad-lab';
-const GH_PREVIEW_BRANCH = 'cursor/ad-lab-save-helper-d44a';
+const GH_PREVIEW_BRANCH = 'cursor/hotfix-keep-local-records-d44a';
 const SAVE_HELPER = 'https://ad-lab-save.acewinlol01.workers.dev';
 let githubSaveTimer = null;
 let githubSaving = false;
@@ -2802,8 +2843,11 @@ async function flushGithubSave() {
   setSaveStatus('warn', isPreviewMode() ? 'Saving to the test branch…' : 'Saving…');
   try {
     await saveToGithubOnce(queued);
+    clearUnsyncedFlags();
+    save('', { remote: false });
     writeSaveQueue(null);
     setSaveStatus('ok', isPreviewMode() ? 'Saved to the test branch ✓' : 'Saved everywhere ✓');
+    render();
   } catch (e) {
     writeSaveQueue(queued);
     const reason = e && e.message ? e.message : 'try again in a moment';
@@ -2971,10 +3015,81 @@ function mergeBriefs(local, incoming) {
   });
   return list;
 }
+function spendFingerprint(x) {
+  if (!x) return '';
+  return [platformOf(x), String(dateKey(x.date) || x.date || ''), String(x.what || '').trim().toLowerCase(), String(x.amount == null ? '' : +x.amount)].join('|');
+}
+function dedupeSpend(list) {
+  const out = [];
+  const seenId = new Map();
+  const seenFp = new Map();
+  (list || []).forEach((item) => {
+    if (!item) return;
+    const id = item.id != null && item.id !== '' ? String(item.id) : '';
+    const fp = spendFingerprint(item);
+    const at = (id && seenId.has(id)) ? seenId.get(id) : (fp && seenFp.has(fp) ? seenFp.get(fp) : -1);
+    if (at >= 0) {
+      const old = out[at];
+      const keepRemoteId = old && String(old.id || '').startsWith('s-meta-') ? old : item;
+      const other = keepRemoteId === old ? item : old;
+      out[at] = { ...other, ...keepRemoteId, id: keepRemoteId.id || other.id, notes: keepRemoteId.notes || other.notes || '' };
+      if (id) seenId.set(id, at);
+      if (fp) seenFp.set(fp, at);
+      return;
+    }
+    if (id) seenId.set(id, out.length);
+    if (fp) seenFp.set(fp, out.length);
+    out.push(item);
+  });
+  return out;
+}
+function mergeLocalStates(base, extra) {
+  const out = { ...(base || blank()), ...(extra || {}) };
+  ['ads', 'spend', 'bans', 'journal', 'creatives', 'imports', 'recurring', 'recurringSkips', 'winners', 'breakdowns', 'playbook', 'briefs', 'creativeAssets', 'unmatchedSavedFiles', 'syncsArchived'].forEach((kind) => {
+    out[kind] = mergeByKey(base && base[kind], extra && extra[kind], kind === 'syncsArchived' ? 'syncs' : kind);
+  });
+  out.spend = dedupeSpend(out.spend);
+  out.names = mergeNames(base && base.names, extra && extra.names);
+  out.ignored = [...new Set([...(base && base.ignored || []), ...(extra && extra.ignored || [])])];
+  out.rules = { ...DEFAULT_RULES, ...(base && base.rules || {}), ...(extra && extra.rules || {}), adSpendCats: { ...((extra && extra.rules && extra.rules.adSpendCats) || {}), ...((base && base.rules && base.rules.adSpendCats) || {}) } };
+  return out;
+}
+function recordKnown(remoteList, kind, item) {
+  const key = collectionKey(kind, item);
+  return (remoteList || []).some((row) => collectionKey(kind, row) === key || (kind === 'spend' && spendFingerprint(row) === spendFingerprint(item)));
+}
+function markUnsyncedRecords(remote) {
+  let count = 0;
+  ARCHIVE_KINDS.forEach((kind) => {
+    const keyKind = kind === 'syncsArchived' ? 'syncs' : kind;
+    const remoteList = remote && remote[kind];
+    (state[kind] || []).forEach((item) => {
+      if (!item || typeof item !== 'object') return;
+      if (!recordKnown(remoteList, keyKind, item)) { item.unsynced = true; count++; }
+      else delete item.unsynced;
+    });
+  });
+  state.unsyncedCount = count;
+  return count;
+}
+function unsyncedBannerText() {
+  const n = state.unsyncedCount || 0;
+  if (!n) return '';
+  return n + (n === 1 ? ' change' : ' changes') + ' only on this device, enter passcode to save everywhere';
+}
+function clearUnsyncedFlags() {
+  ARCHIVE_KINDS.forEach((kind) => {
+    (state[kind] || []).forEach((item) => { if (item && typeof item === 'object') delete item.unsynced; });
+    ((state.archivedHold && state.archivedHold[kind]) || []).forEach((item) => { if (item && typeof item === 'object') delete item.unsynced; });
+  });
+  state.unsyncedCount = 0;
+}
 function applyGithubData(incoming) {
+  const localBefore = JSON.parse(JSON.stringify(stateForStorage()));
   ['ads', 'spend', 'bans', 'journal', 'creatives', 'imports', 'recurringSkips', 'breakdowns', 'playbook', 'creativeAssets', 'unmatchedSavedFiles'].forEach((kind) => {
     if (Array.isArray(incoming[kind])) state[kind] = mergeByKey(state[kind], incoming[kind], kind);
   });
+  state.spend = dedupeSpend(state.spend);
   if (Array.isArray(incoming.syncsArchived)) state.syncsArchived = mergeByKey(state.syncsArchived, incoming.syncsArchived, 'syncs');
   if (Array.isArray(incoming.syncs)) state.syncsArchived = mergeByKey(state.syncsArchived, incoming.syncs, 'syncs');
   archiveSheetSyncs(state);
@@ -2988,8 +3103,16 @@ function applyGithubData(incoming) {
   }
   if (incoming.names) state.names = mergeNames(state.names, incoming.names);
   if (incoming.rules && typeof incoming.rules === 'object' && !Array.isArray(incoming.rules)) {
-    state.rules = { ...DEFAULT_RULES, ...(state.rules || {}), ...incoming.rules };
+    const localCats = (state.rules && state.rules.adSpendCats) || {};
+    const remoteCats = incoming.rules.adSpendCats || {};
+    state.rules = { ...DEFAULT_RULES, ...(state.rules || {}), ...incoming.rules, adSpendCats: { ...remoteCats, ...localCats } };
   }
+  // Put back any local record the merge did not keep.
+  ['ads', 'spend', 'bans', 'journal', 'creatives', 'imports', 'recurring', 'recurringSkips', 'winners', 'breakdowns', 'playbook', 'briefs', 'creativeAssets', 'unmatchedSavedFiles'].forEach((kind) => {
+    state[kind] = mergeByKey(incoming[kind], localBefore[kind], kind);
+  });
+  state.spend = dedupeSpend([...(incoming.spend || []), ...(state.spend || [])]);
+  markUnsyncedRecords(incoming);
   normalizePlatforms(state);
   normalizeRecurringState(state);
   normalizePipeline(state);
@@ -3022,6 +3145,14 @@ async function syncFromGitHub(opts = {}) {
     applyRecurringCatchUp({ silent: true });
     save('', { remote: false });
     lastSavedSnapshot = snapshotState();
+    if (state.unsyncedCount) {
+      const remoteSnap = JSON.parse(JSON.stringify(lastSavedSnapshot));
+      ARCHIVE_KINDS.forEach((kind) => {
+        remoteSnap[kind] = (remoteSnap[kind] || []).filter((item) => !(item && item.unsynced));
+      });
+      lastSavedSnapshot = remoteSnap;
+      writeSaveQueue({ message: 'Ad Lab: saved changes only on this device', changes: collectChanges(lastSavedSnapshot, snapshotState()), at: Date.now() });
+    }
     setGithubSyncMeta({ at: new Date().toISOString(), ok: true });
     render();
     if (!silent) toast('Synced from GitHub.');
