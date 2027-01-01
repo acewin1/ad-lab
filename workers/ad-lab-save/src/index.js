@@ -1,7 +1,7 @@
 const LIVE_ORIGIN = 'https://acewin1.github.io';
 const PREVIEW_ORIGIN = 'https://htmlpreview.github.io';
 const REPO = 'acewin1/ad-lab';
-const TEST_BRANCH = 'cursor/unsynced-banner-passcode-d44a';
+const TEST_BRANCH = 'cursor/visible-spend-toggles-d44a';
 const MAX_FAILURES = 5;
 const LOCK_MS = 15 * 60 * 1000;
 const COLLECTIONS = [

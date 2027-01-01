@@ -233,7 +233,13 @@ table.mini td{padding:6px 10px}
 .danger-link{color:var(--kill)}
 .sync-status{font-size:12px;color:var(--ink-3)}
 .adtoggle{display:inline-flex;align-items:center;gap:4px;margin-left:8px;font-size:12px;color:var(--ink-3);cursor:pointer;white-space:nowrap}
-.adtoggle input{accent-color:var(--blue)}
+.toggle-btn{appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:4px;margin:0;border:1px solid var(--ink-2);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:650;line-height:1.3;cursor:pointer;white-space:nowrap}
+.toggle-btn[aria-pressed="true"]{background:var(--blue);border-color:var(--blue);color:#fff}
+.toggle-btn:hover{border-color:var(--blue)}
+.toggle-btn:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media (prefers-color-scheme: dark){
+  .toggle-btn[aria-pressed="true"]{color:#0E151D}
+}
 .cid{display:block;font-size:12px;color:var(--ink-3);font-variant-numeric:tabular-nums;margin-bottom:2px}
 table.mini tr.cur td{font-weight:600;background:var(--blue-soft)}
 .sum-head{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:flex-end}
@@ -1464,7 +1470,7 @@ function adFormHTML() {
             <label>Offer type<input type="text" id="af-offer_type" list="dl-ot" value="${v('offer_type')}" autocomplete="off"></label>
           </div>
           <label class="field">Parent creative (blank if original)<input type="text" id="af-parent" list="dl-parent" value="${v('parent')}" placeholder="Pick the ad this is a variation of" autocomplete="off"></label>
-          <fieldset class="checks"><legend>What changed from the parent</legend>${CHANGE_OPTS.map((c) => `<label><input type="checkbox" name="af-changed" value="${esc(c)}" ${changed.has(c) ? 'checked' : ''}>${esc(c)}</label>`).join('')}</fieldset>
+          <fieldset class="checks"><legend>What changed from the parent</legend>${CHANGE_OPTS.map((c) => `<button type="button" class="toggle-btn" data-af-changed="${esc(c)}" aria-pressed="${changed.has(c) ? 'true' : 'false'}">${changed.has(c) ? '✓ ' : ''}${esc(c)}</button>`).join('')}</fieldset>
           <label class="field">Visual (person, hair, outfit, setting)<textarea id="af-visual" rows="2">${v('visual')}</textarea></label>
           <div class="rules">
             <label>Sound<input type="text" id="af-sound" value="${v('sound')}"></label>
@@ -1496,6 +1502,11 @@ function adFormHTML() {
 }
 function bindAdForm() {
   if (!$('#ad-form')) return;
+  document.querySelectorAll('[data-af-changed]').forEach((btn) => btn.addEventListener('click', () => {
+    const on = btn.getAttribute('aria-pressed') !== 'true';
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.textContent = (on ? '✓ ' : '') + btn.dataset.afChanged;
+  }));
   $('#af-cancel').addEventListener('click', () => { adForm.open = false; adForm.id = null; adForm.from = null; renderAds(); });
   const saveAd = () => {
     const g = (k) => { const el = $('#af-' + k); return el ? el.value.trim() : ''; };
@@ -1522,7 +1533,7 @@ function bindAdForm() {
       if (!rec.ad_name && !(rec.primary_texts && rec.primary_texts.length)) { toast('Add the ad name or the primary text so you can tell this Meta ad apart later.'); $('#af-ad_name') && $('#af-ad_name').focus(); return; }
     } else {
       rec.ad = g('ad'); rec.offer = g('offer'); rec.offer_type = g('offer_type'); rec.parent = g('parent');
-      rec.changed = [...document.querySelectorAll('[name="af-changed"]:checked')].map((c) => c.value).join(', ');
+      rec.changed = [...document.querySelectorAll('[data-af-changed][aria-pressed="true"]')].map((c) => c.dataset.afChanged).join(', ');
       rec.format = g('format'); rec.hook = g('hook'); rec.hook_style = g('hook_style'); rec.visual = g('visual'); rec.sound = g('sound'); rec.caption = g('caption');
       rec.campaign = g('campaign'); rec.account = g('account'); rec.launch_hour = g('launch_hour');
       rec.creative_id = g('creative_id') || (existing && existing.creative_id) || '';
@@ -2376,7 +2387,7 @@ function spendFormHTML() {
     <label class="field" style="margin-top:10px">Notes<input type="text" id="sf-notes" value="${esc(x ? x.notes : '')}"></label>
     ${linked ? `<p class="note" style="margin-top:12px">This charge belongs to a recurring spend. Change the amount or schedule in Recurring charges below. Editing this row only changes this one charge.</p>` : `
     <div class="recur-opts" id="sf-recur-wrap">
-      <label class="adtoggle" style="margin-left:0"><input type="checkbox" id="sf-recurring"> Recurring</label>
+      <button type="button" class="toggle-btn" id="sf-recurring" aria-pressed="false">+ Make recurring</button>
       <div id="sf-recur-opts" hidden>
         <div class="rules" style="margin-top:10px">
           <label>How often<select id="sf-frequency"><option value="weekly">Weekly</option><option value="monthly" selected>Monthly</option><option value="yearly">Yearly</option></select></label>
@@ -2384,8 +2395,8 @@ function spendFormHTML() {
         <div id="sf-catchup-wrap" ${past ? '' : 'hidden'}>
           <p class="note" style="margin:10px 0 0">This date is in the past. Missed charges are not added unless you choose that.</p>
           <div class="choice-row">
-            <label><input type="radio" name="sf-catchup" value="next" checked> Start from the next upcoming date</label>
-            <label><input type="radio" name="sf-catchup" value="past"> Also add missed charges from past dates</label>
+            <button type="button" class="toggle-btn" data-sf-catchup="next" aria-pressed="true">Start from the next upcoming date</button>
+            <button type="button" class="toggle-btn" data-sf-catchup="past" aria-pressed="false">Also add missed charges from past dates</button>
           </div>
         </div>
       </div>
@@ -2457,7 +2468,7 @@ function renderSpend() {
   const M = money2(ads, spend);
   const adSpend = M.logged;
   const bars = (m, toggles) => { const arr = [...m].map(([k, l]) => [k, l.reduce((s, x) => s + (x.amount || 0), 0), l.length]).sort((a, b) => b[1] - a[1]); const max = Math.max(...arr.map((x) => x[1]), 0.01);
-    return `<div class="bars">${arr.map(([k, v, n]) => `<div class="b"><div>${esc(k)} <span class="small">×${n}</span>${toggles ? `<label class="adtoggle"><input type="checkbox" data-adcat="${esc(k)}" ${isAdSpendCat(k) ? 'checked' : ''}> ad spend</label>` : ''}</div><div class="t"><i style="width:${(100 * v / max).toFixed(1)}%;${toggles && !isAdSpendCat(k) ? 'background:var(--ink-3)' : ''}"></i></div><div class="v">${usd(v)}</div></div>`).join('')}</div>`; };
+    return `<div class="bars">${arr.map(([k, v, n]) => `<div class="b"><div>${esc(k)} <span class="small">×${n}</span>${toggles ? `<button type="button" class="toggle-btn" data-adcat="${esc(k)}" aria-pressed="${isAdSpendCat(k) ? 'true' : 'false'}">${isAdSpendCat(k) ? 'Ad spend ✓' : '+ Count as ad spend'}</button>` : ''}</div><div class="t"><i style="width:${(100 * v / max).toFixed(1)}%;${toggles && !isAdSpendCat(k) ? 'background:var(--ink-3)' : ''}"></i></div><div class="v">${usd(v)}</div></div>`).join('')}</div>`; };
   const byWhat = groupBy(spend, spendCat);
   const byCard = groupBy(spend, (x) => x.card || 'Not logged');
   const list = [...spend].sort((a, b) => dateKey(b.date) - dateKey(a.date));
@@ -2467,7 +2478,7 @@ function renderSpend() {
     ${spend.length ? `
     <p class="lede">${usd(total)} out across ${plural(spend.length, 'charge')}: <b>${usd(M.adSpend)} ad spend</b> (BCs and ad accounts) and <b>${usd(M.other)} other costs</b>.${ads.length && M.fromLog ? ` ${usd(adSpend)} of the ad spend shows up as spend on your ads.` : ''}</p>
     <div class="grid2">
-      <section class="panel"><h2>By what it was for</h2><p class="note">Ticked categories count as ad spend in your CPA and ROAS. Untick anything that isn’t.</p>${bars(byWhat, true)}</section>
+      <section class="panel"><h2>By what it was for</h2><p class="note">Categories marked ad spend count in your CPA and ROAS. Turn off anything that isn’t.</p>${bars(byWhat, true)}</section>
       <section class="panel"><h2>By card</h2><p class="note">From the Card column.</p>${bars(byCard)}</section>
     </div>
     <section style="margin-top:16px"><h2>Every charge</h2><p class="note">Most recent first. Recurring charges are marked.</p>
@@ -2478,11 +2489,11 @@ function renderSpend() {
         const iso = spendISO(x) || todayISO();
         const pop = spendRecurPop.id === x.id;
         return `<tr><td>${esc(x.date)}</td><td>${platformBadge(x)}</td><td>${esc(x.what)}${isRecurringSpend(x) ? ' <span class="tag t-recurring">Recurring</span>' : ''}</td><td>${esc(x.card)}</td><td class="r">${usd(x.amount)}</td><td class="hide-sm">${esc(x.notes)}</td>
-        <td class="recur-cell"><label class="adtoggle" style="margin-left:0"><input type="checkbox" data-srecur="${esc(x.id)}" ${active ? 'checked' : ''}> ${active ? esc(recurringRowLabel(rule)) : 'Recurring'}</label>
+        <td class="recur-cell"><button type="button" class="toggle-btn" data-srecur="${esc(x.id)}" aria-pressed="${active ? 'true' : 'false'}">${active ? esc('Recurring · ' + recurringRowLabel(rule) + ' ✓') : '+ Make recurring'}</button>
         ${pop ? `<div class="recur-pop">
           <label>How often<select id="sp-frequency"><option value="monthly" selected>Monthly</option><option value="weekly">Weekly</option><option value="yearly">Yearly</option></select></label>
           <label>Next charge date<input type="date" id="sp-next" value="${esc(defaultNextChargeDate(iso, 'monthly'))}"></label>
-          <label class="adtoggle" style="margin-left:0"><input type="checkbox" id="sp-catchup"> Also add missed past charges</label>
+          <button type="button" class="toggle-btn" id="sp-catchup" aria-pressed="false">Also add missed past charges</button>
           <div class="toolbar"><button class="btn primary" type="button" id="sp-confirm">Confirm</button><button class="btn" type="button" id="sp-cancel">Cancel</button></div>
         </div>` : ''}</td>
         <td class="r" style="white-space:nowrap"><button class="btn" data-sedit="${x.id}">Edit</button> <button class="btn danger" data-sdel="${x.id}">Delete</button></td></tr>`;
@@ -2492,9 +2503,10 @@ function renderSpend() {
 }
 function bindSpend() {
   const el = $('#view');
-  el.querySelectorAll('[data-adcat]').forEach((cb) => cb.addEventListener('change', () => {
-    state.rules.adSpendCats = { ...(state.rules.adSpendCats || {}), [cb.dataset.adcat.toLowerCase()]: cb.checked };
-    save(); renderSpend(); toast(cb.checked ? `“${cb.dataset.adcat}” now counts as ad spend.` : `“${cb.dataset.adcat}” no longer counts as ad spend.`);
+  el.querySelectorAll('[data-adcat]').forEach((btn) => btn.addEventListener('click', () => {
+    const on = btn.getAttribute('aria-pressed') !== 'true';
+    state.rules.adSpendCats = { ...(state.rules.adSpendCats || {}), [btn.dataset.adcat.toLowerCase()]: on };
+    save(); renderSpend(); toast(on ? `“${btn.dataset.adcat}” now counts as ad spend.` : `“${btn.dataset.adcat}” no longer counts as ad spend.`);
   }));
   const nb = $('#new-charge'); if (nb) nb.addEventListener('click', () => { spendForm.open = true; spendForm.id = null; recurForm.open = false; renderSpend(); const w = $('#sf-what'); if (w) w.focus(); });
   const c = $('#sf-cancel'); if (c) c.addEventListener('click', () => { spendForm.open = false; spendForm.id = null; renderSpend(); });
@@ -2502,11 +2514,20 @@ function bindSpend() {
   const recOpts = $('#sf-recur-opts');
   const catchWrap = $('#sf-catchup-wrap');
   const syncRecurUI = () => {
-    if (recOpts) recOpts.hidden = !(recBox && recBox.checked);
+    const on = !!(recBox && recBox.getAttribute('aria-pressed') === 'true');
+    if (recOpts) recOpts.hidden = !on;
     const dateVal = $('#sf-date') && $('#sf-date').value;
-    if (catchWrap) catchWrap.hidden = !(recBox && recBox.checked && dateVal && dateVal < todayISO());
+    if (catchWrap) catchWrap.hidden = !(on && dateVal && dateVal < todayISO());
   };
-  if (recBox) recBox.addEventListener('change', syncRecurUI);
+  if (recBox) recBox.addEventListener('click', () => {
+    const on = recBox.getAttribute('aria-pressed') !== 'true';
+    recBox.setAttribute('aria-pressed', on ? 'true' : 'false');
+    recBox.textContent = on ? 'Recurring ✓' : '+ Make recurring';
+    syncRecurUI();
+  });
+  el.querySelectorAll('[data-sf-catchup]').forEach((btn) => btn.addEventListener('click', () => {
+    el.querySelectorAll('[data-sf-catchup]').forEach((other) => other.setAttribute('aria-pressed', other === btn ? 'true' : 'false'));
+  }));
   const dateInp = $('#sf-date'); if (dateInp) dateInp.addEventListener('change', syncRecurUI);
   syncRecurUI();
   const s = $('#sf-save');
@@ -2517,7 +2538,7 @@ function bindSpend() {
       const rec = { ...(existing || {}), id: existing ? existing.id : 's' + hash(Date.now() + '' + Math.random()), date: mdFromISO(iso), what: $('#sf-what').value.trim(), card: $('#sf-card').value.trim(), amount: money($('#sf-amount').value), notes: $('#sf-notes').value.trim(), source: existing ? existing.source : 'Typed in', platform: normPlatform($('#sf-platform').value) };
       if (rec.amount == null) { toast('Add the amount.'); $('#sf-amount').focus(); return; }
       if (!iso) { toast('Add the date.'); $('#sf-date').focus(); return; }
-      const makeRecurring = !ruleForSpend(existing) && $('#sf-recurring') && $('#sf-recurring').checked;
+      const makeRecurring = !ruleForSpend(existing) && $('#sf-recurring') && $('#sf-recurring').getAttribute('aria-pressed') === 'true';
       const futureOnly = makeRecurring && iso > todayISO();
       if (existing) {
         if (existing.recurringId) rec.edited = true;
@@ -2526,7 +2547,7 @@ function bindSpend() {
         state.spend.push(rec);
       }
       if (makeRecurring) {
-        const catchUpPast = iso < todayISO() && document.querySelector('input[name="sf-catchup"]:checked') && document.querySelector('input[name="sf-catchup"]:checked').value === 'past';
+        const catchUpPast = iso < todayISO() && document.querySelector('[data-sf-catchup="past"]') && document.querySelector('[data-sf-catchup="past"]').getAttribute('aria-pressed') === 'true';
         const rule = normalizeRule({
           id: 'rec' + hash(Date.now() + '' + Math.random()),
           what: rec.what, card: rec.card, amount: rec.amount, notes: rec.notes, platform: rec.platform,
@@ -2548,10 +2569,9 @@ function bindSpend() {
     $('#spend-form').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.target.tagName === 'INPUT' || e.metaKey || e.ctrlKey)) { e.preventDefault(); saveCharge(); } });
   }
   el.querySelectorAll('[data-sedit]').forEach((b) => b.addEventListener('click', () => { spendForm.open = true; spendForm.id = b.dataset.sedit; recurForm.open = false; renderSpend(); window.scrollTo(0, 0); }));
-  el.querySelectorAll('[data-srecur]').forEach((cb) => cb.addEventListener('click', (e) => {
-    const row = state.spend.find((x) => x.id === cb.dataset.srecur);
+  el.querySelectorAll('[data-srecur]').forEach((btn) => btn.addEventListener('click', () => {
+    const row = state.spend.find((x) => x.id === btn.dataset.srecur);
     const rule = ruleForSpend(row);
-    e.preventDefault();
     if (rule && rule.status !== 'stopped') {
       if (!confirm('Stop this subscription? Past charges stay.')) return;
       rule.status = 'stopped';
@@ -2562,7 +2582,7 @@ function bindSpend() {
       toast('Recurring charge stopped. Past charges stay.');
       return;
     }
-    spendRecurPop.id = cb.dataset.srecur;
+    spendRecurPop.id = btn.dataset.srecur;
     renderSpend();
   }));
   const freq = $('#sp-frequency');
@@ -2570,6 +2590,12 @@ function bindSpend() {
     const row = state.spend.find((x) => x.id === spendRecurPop.id);
     const next = $('#sp-next');
     if (row && next) next.value = defaultNextChargeDate(spendISO(row) || todayISO(), freq.value);
+  });
+  const spCatch = $('#sp-catchup');
+  if (spCatch) spCatch.addEventListener('click', () => {
+    const on = spCatch.getAttribute('aria-pressed') !== 'true';
+    spCatch.setAttribute('aria-pressed', on ? 'true' : 'false');
+    spCatch.textContent = on ? 'Missed past charges will be added ✓' : 'Also add missed past charges';
   });
   const spCancel = $('#sp-cancel');
   if (spCancel) spCancel.addEventListener('click', () => { spendRecurPop.id = null; renderSpend(); });
@@ -2579,7 +2605,7 @@ function bindSpend() {
     if (!row) return;
     const iso = spendISO(row) || todayISO();
     const frequency = ($('#sp-frequency') && $('#sp-frequency').value) || 'monthly';
-    const catchUpPast = !!($('#sp-catchup') && $('#sp-catchup').checked);
+    const catchUpPast = !!($('#sp-catchup') && $('#sp-catchup').getAttribute('aria-pressed') === 'true');
     const next = ($('#sp-next') && $('#sp-next').value) || defaultNextChargeDate(iso, frequency);
     const existing = ruleForSpend(row);
     if (existing) {
@@ -2735,7 +2761,7 @@ function renderData() {
 const GH_TOKEN_KEY = STORE + '.githubToken';
 const GH_QUEUE_KEY = STORE + '.githubSaveQueue';
 const GH_REPO = 'acewin1/ad-lab';
-const GH_PREVIEW_BRANCH = 'cursor/unsynced-banner-passcode-d44a';
+const GH_PREVIEW_BRANCH = 'cursor/visible-spend-toggles-d44a';
 const SAVE_HELPER = 'https://ad-lab-save.acewinlol01.workers.dev';
 let githubSaveTimer = null;
 let githubSaving = false;
@@ -3658,7 +3684,7 @@ function renderWinners() {
           <button type="button" data-wview="grid" aria-pressed="${winnersUI.view === 'grid'}">Grid</button>
           <button type="button" data-wview="list" aria-pressed="${winnersUI.view === 'list'}">List</button>
         </div>
-        <label class="adtoggle"><input type="checkbox" id="w-group" ${winnersUI.group ? 'checked' : ''}> Group by advertiser</label>
+        <button type="button" class="toggle-btn" id="w-group" aria-pressed="${winnersUI.group ? 'true' : 'false'}">${winnersUI.group ? 'Grouped by advertiser ✓' : 'Group by advertiser'}</button>
         <button class="btn" id="w-clear" type="button">Clear filters</button>
       </div>
       <p class="win-count">Showing ${int(pageRows.length)} of ${int(filtered.length)}${filtered.length !== all.length ? ' matching' : ''} · ${int(all.length)} total</p>
@@ -3685,7 +3711,7 @@ function renderWinners() {
   const from = $('#w-from'); if (from) from.addEventListener('change', () => { winnersUI.from = from.value; winnersUI.page = 1; rerender(); });
   const to = $('#w-to'); if (to) to.addEventListener('change', () => { winnersUI.to = to.value; winnersUI.page = 1; rerender(); });
   el.querySelectorAll('[data-wview]').forEach((b) => b.addEventListener('click', () => { winnersUI.view = b.dataset.wview; rerender(); }));
-  const group = $('#w-group'); if (group) group.addEventListener('change', () => { winnersUI.group = group.checked; winnersUI.page = 1; rerender(); });
+  const group = $('#w-group'); if (group) group.addEventListener('click', () => { winnersUI.group = group.getAttribute('aria-pressed') !== 'true'; winnersUI.page = 1; rerender(); });
   const clear = $('#w-clear'); if (clear) clear.addEventListener('click', () => { clearWinnerFilters(); rerender(); });
   el.querySelectorAll('[data-wstat]').forEach((b) => b.addEventListener('click', () => {
     clearWinnerFilters();
