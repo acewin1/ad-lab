@@ -4,7 +4,11 @@ Ad Lab is a static spend and creative tracker, and the home for the Meta ad pipe
 
 Live site: https://acewin1.github.io/ad-lab/
 
-Edits save in this browser first. After the owner adds a GitHub key in Import & data, Ad Lab also commits `data.json` so other devices and the Hermes agents see the same records. The key stays in that browser only. Nothing in this app launches ads or spends money.
+Edits save in this browser first. To save everywhere, the owner enters the Ad Lab passcode for that visit. The browser sends the change to the `ad-lab-save` helper, which commits `data.json`. The passcode is not stored on the computer or phone, and no GitHub key is kept in the browser. Hermes agents still read and write `data.json` with their own GitHub token. Nothing in this app launches ads or spends money.
+
+## Save helper
+
+The Cloudflare Worker `ad-lab-save` lives at `https://ad-lab-save.acewinlol01.workers.dev`. It accepts `POST /check-passcode` and `POST /save`. The GitHub token and passcode are Worker secrets, not files in this repo. The live site writes to `main`. The branch preview writes only to `cursor/ad-lab-save-helper-d44a`.
 
 ## Recurring spend
 

@@ -1,0 +1,9 @@
+{
+  "name": "ad-lab-save",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "test": "node --test test/merge.test.js"
+  }
+}
