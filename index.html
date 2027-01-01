@@ -157,7 +157,13 @@ a.btn,a.btn:visited{color:var(--ink);text-decoration:none}
 a.btn:hover{border-color:var(--ink-2);color:var(--ink)}
 a.btn:focus-visible,.btn:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .btn.primary{background:var(--ink);color:var(--paper);border-color:var(--ink)}
-.btn.danger{color:var(--kill)}
+.btn.danger{color:var(--kill);border-color:var(--line);background:var(--panel)}
+.btn.danger:hover{border-color:var(--kill);color:var(--kill)}
+.sub-total{margin:0 0 14px;font-size:15px}
+.recur-cell{white-space:nowrap}
+.recur-pop{margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--paper);min-width:220px}
+.recur-pop label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--ink-2);margin-top:8px}
+.recur-pop .toolbar{margin:10px 0 0}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--radius-sm);overflow:hidden;background:var(--panel)}
 .seg button{all:unset;cursor:pointer;padding:7px 12px;font-size:14px;color:var(--ink-2)}
 .seg button + button{border-left:1px solid var(--line)}
@@ -2327,11 +2333,26 @@ function billFromForNewRule(rule, catchUpPast) {
   const upcoming = nextScheduledOnOrAfter(rule, today);
   return upcoming || rule.start;
 }
+function defaultNextChargeDate(iso, frequency) {
+  const start = parseISO(iso) ? iso : todayISO();
+  const p = parseISO(start);
+  const rule = { start, frequency: RECUR_FREQS.includes(frequency) ? frequency : 'monthly', anchorDay: p.d, anchorMonth: p.m };
+  let next = nextScheduledOnOrAfter(rule, addDaysISO(start, 1));
+  const today = todayISO();
+  while (next && next < today) next = nextScheduledOnOrAfter(rule, addDaysISO(next, 1));
+  return next || today;
+}
+function recurringRowLabel(rule) {
+  if (!rule || rule.status === 'stopped') return '';
+  const next = nextChargeDate(rule);
+  return `${freqLabel(rule.frequency)}${next ? ' · next ' + mdFromISO(next) : ''}`;
+}
 
 /* ---- Spend ---- */
 const SPEND_WHATS = ['Ad account balance', 'BC', 'Residential proxy', 'Sticky proxy', 'Domain', 'Followers', 'APIFY', 'Zoho Mail Plan', 'X'];
 const spendForm = { open: false, id: null };
 const recurForm = { open: false, id: null };
+const spendRecurPop = { id: null };
 function spendFormHTML() {
   const x = spendForm.id ? state.spend.find((s) => s.id === spendForm.id) : null;
   const linked = ruleForSpend(x);
@@ -2418,7 +2439,8 @@ function renderSpend() {
   const el = $('#view');
   const spend = viewSpend(), ads = viewAds();
   const recHTML = recurringSectionHTML();
-  const head = `<div class="sum-head"><div><h1>Spend</h1></div>${spendForm.open ? '' : '<button class="btn primary" id="new-charge">Add a charge</button>'}</div><div style="height:16px"></div>`;
+  const monthlySubs = viewRecurring().filter((r) => r.status !== 'stopped').reduce((s, r) => s + monthlyCost(r), 0);
+  const head = `<div class="sum-head"><div><h1>Spend</h1><p class="sub-total">Subscriptions: <b>${usd(monthlySubs)}</b> a month</p></div>${spendForm.open ? '' : '<button class="btn primary" id="new-charge">Add a charge</button>'}</div><div style="height:16px"></div>`;
   if (!state.spend.length && !spendForm.open && !(state.recurring || []).length) {
     el.innerHTML = `${head}${emptyState('No spend log yet', 'Add your first charge by typing it in, or import your spend log CSV.', 'charge')}`;
     bindPick(el); bindSpend(); return;
@@ -2445,9 +2467,22 @@ function renderSpend() {
       <section class="panel"><h2>By card</h2><p class="note">From the Card column.</p>${bars(byCard)}</section>
     </div>
     <section style="margin-top:16px"><h2>Every charge</h2><p class="note">Most recent first. Recurring charges are marked.</p>
-      <div class="tbl-wrap"><table id="spend-tbl"><thead><tr><th>Date</th><th>Platform</th><th>What</th><th>Card</th><th class="r">Amount</th><th class="hide-sm">Notes</th><th></th></tr></thead>
-      <tbody>${list.map((x) => `<tr><td>${esc(x.date)}</td><td>${platformBadge(x)}</td><td>${esc(x.what)}${isRecurringSpend(x) ? ' <span class="tag t-recurring">Recurring</span>' : ''}</td><td>${esc(x.card)}</td><td class="r">${usd(x.amount)}</td><td class="hide-sm">${esc(x.notes)}</td>
-        <td class="r" style="white-space:nowrap"><button class="link" data-sedit="${x.id}">Edit</button><button class="link danger-link" data-sdel="${x.id}">Delete</button></td></tr>`).join('')}</tbody></table></div>
+      <div class="tbl-wrap"><table id="spend-tbl"><thead><tr><th>Date</th><th>Platform</th><th>What</th><th>Card</th><th class="r">Amount</th><th class="hide-sm">Notes</th><th>Recurring</th><th></th></tr></thead>
+      <tbody>${list.map((x) => {
+        const rule = ruleForSpend(x);
+        const active = rule && rule.status !== 'stopped';
+        const iso = spendISO(x) || todayISO();
+        const pop = spendRecurPop.id === x.id;
+        return `<tr><td>${esc(x.date)}</td><td>${platformBadge(x)}</td><td>${esc(x.what)}${isRecurringSpend(x) ? ' <span class="tag t-recurring">Recurring</span>' : ''}</td><td>${esc(x.card)}</td><td class="r">${usd(x.amount)}</td><td class="hide-sm">${esc(x.notes)}</td>
+        <td class="recur-cell"><label class="adtoggle" style="margin-left:0"><input type="checkbox" data-srecur="${esc(x.id)}" ${active ? 'checked' : ''}> ${active ? esc(recurringRowLabel(rule)) : 'Recurring'}</label>
+        ${pop ? `<div class="recur-pop">
+          <label>How often<select id="sp-frequency"><option value="monthly" selected>Monthly</option><option value="weekly">Weekly</option><option value="yearly">Yearly</option></select></label>
+          <label>Next charge date<input type="date" id="sp-next" value="${esc(defaultNextChargeDate(iso, 'monthly'))}"></label>
+          <label class="adtoggle" style="margin-left:0"><input type="checkbox" id="sp-catchup"> Also add missed past charges</label>
+          <div class="toolbar"><button class="btn primary" type="button" id="sp-confirm">Confirm</button><button class="btn" type="button" id="sp-cancel">Cancel</button></div>
+        </div>` : ''}</td>
+        <td class="r" style="white-space:nowrap"><button class="btn" data-sedit="${x.id}">Edit</button> <button class="btn danger" data-sdel="${x.id}">Delete</button></td></tr>`;
+      }).join('')}</tbody></table></div>
     </section>` : `${spendForm.open ? '' : '<p class="note">No charges in this view yet. Recurring charges will show here on the day they are due.</p>'}`}`;
   bindSpend();
 }
@@ -2509,6 +2544,61 @@ function bindSpend() {
     $('#spend-form').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.target.tagName === 'INPUT' || e.metaKey || e.ctrlKey)) { e.preventDefault(); saveCharge(); } });
   }
   el.querySelectorAll('[data-sedit]').forEach((b) => b.addEventListener('click', () => { spendForm.open = true; spendForm.id = b.dataset.sedit; recurForm.open = false; renderSpend(); window.scrollTo(0, 0); }));
+  el.querySelectorAll('[data-srecur]').forEach((cb) => cb.addEventListener('click', (e) => {
+    const row = state.spend.find((x) => x.id === cb.dataset.srecur);
+    const rule = ruleForSpend(row);
+    e.preventDefault();
+    if (rule && rule.status !== 'stopped') {
+      if (!confirm('Stop this subscription? Past charges stay.')) return;
+      rule.status = 'stopped';
+      rule.stoppedAt = todayISO();
+      spendRecurPop.id = null;
+      save('Ad Lab: stopped recurring ' + rule.id);
+      render();
+      toast('Recurring charge stopped. Past charges stay.');
+      return;
+    }
+    spendRecurPop.id = cb.dataset.srecur;
+    renderSpend();
+  }));
+  const freq = $('#sp-frequency');
+  if (freq) freq.addEventListener('change', () => {
+    const row = state.spend.find((x) => x.id === spendRecurPop.id);
+    const next = $('#sp-next');
+    if (row && next) next.value = defaultNextChargeDate(spendISO(row) || todayISO(), freq.value);
+  });
+  const spCancel = $('#sp-cancel');
+  if (spCancel) spCancel.addEventListener('click', () => { spendRecurPop.id = null; renderSpend(); });
+  const spConfirm = $('#sp-confirm');
+  if (spConfirm) spConfirm.addEventListener('click', () => {
+    const row = state.spend.find((x) => x.id === spendRecurPop.id);
+    if (!row) return;
+    const iso = spendISO(row) || todayISO();
+    const frequency = ($('#sp-frequency') && $('#sp-frequency').value) || 'monthly';
+    const catchUpPast = !!($('#sp-catchup') && $('#sp-catchup').checked);
+    const next = ($('#sp-next') && $('#sp-next').value) || defaultNextChargeDate(iso, frequency);
+    const existing = ruleForSpend(row);
+    if (existing) {
+      existing.status = 'active';
+      existing.frequency = RECUR_FREQS.includes(frequency) ? frequency : 'monthly';
+      existing.catchUpPast = catchUpPast;
+      existing.billFrom = catchUpPast ? existing.start : (next < todayISO() ? todayISO() : next);
+      existing.originSpendId = existing.originSpendId || row.id;
+    } else {
+      const rule = normalizeRule({
+        id: 'rec' + hash(Date.now() + '' + Math.random()),
+        what: row.what, card: row.card, amount: row.amount, notes: row.notes, platform: platformOf(row),
+        frequency, start: iso, status: 'active', catchUpPast, originSpendId: row.id,
+      });
+      rule.billFrom = catchUpPast ? rule.start : (next < todayISO() ? todayISO() : next);
+      state.recurring = [...(state.recurring || []), rule];
+    }
+    spendRecurPop.id = null;
+    applyRecurringCatchUp({ silent: true });
+    save('Ad Lab: started recurring ' + row.id);
+    toast('Recurring charge saved. It will be added on the next charge date.');
+    render();
+  });
   el.querySelectorAll('[data-sdel]').forEach((b) => b.addEventListener('click', () => {
     if (!confirm('Delete this charge?')) return;
     const gone = state.spend.find((x) => x.id === b.dataset.sdel);
@@ -2641,7 +2731,7 @@ function renderData() {
 const GH_TOKEN_KEY = STORE + '.githubToken';
 const GH_QUEUE_KEY = STORE + '.githubSaveQueue';
 const GH_REPO = 'acewin1/ad-lab';
-const GH_PREVIEW_BRANCH = 'cursor/hotfix-keep-local-records-d44a';
+const GH_PREVIEW_BRANCH = 'cursor/spend-recurring-tick-d44a';
 const SAVE_HELPER = 'https://ad-lab-save.acewinlol01.workers.dev';
 let githubSaveTimer = null;
 let githubSaving = false;
