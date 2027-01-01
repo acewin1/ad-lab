@@ -1,7 +1,7 @@
 const LIVE_ORIGIN = 'https://acewin1.github.io';
 const PREVIEW_ORIGIN = 'https://htmlpreview.github.io';
 const REPO = 'acewin1/ad-lab';
-const TEST_BRANCH = 'cursor/spend-recurring-tick-d44a';
+const TEST_BRANCH = 'cursor/unsynced-banner-passcode-d44a';
 const MAX_FAILURES = 5;
 const LOCK_MS = 15 * 60 * 1000;
 const COLLECTIONS = [
@@ -228,7 +228,9 @@ export function applyChanges(remote, changes) {
     if (!Array.isArray(data[collection])) data[collection] = [];
     const id = String(change.id || recordKey(collection, change.record) || '');
     if (!id) continue;
-    const index = data[collection].findIndex((item) => recordKey(collection, item) === id);
+    let index = data[collection].findIndex((item) => recordKey(collection, item) === id);
+    if (index < 0) index = fingerprintIndex(collection, data[collection], change.record);
+    if (index === -2) continue;
     if (op === 'archive') {
       const archived = { ...(index >= 0 ? data[collection][index] : {}), ...change.record, archived: true };
       if (index >= 0) data[collection][index] = archived;
@@ -238,7 +240,7 @@ export function applyChanges(remote, changes) {
     if (op !== 'add' && op !== 'update') continue;
     const next = { ...change.record };
     delete next.archived;
-    if (index >= 0) data[collection][index] = { ...data[collection][index], ...next };
+    if (index >= 0) data[collection][index] = { ...data[collection][index], ...next, id: data[collection][index].id || next.id };
     else data[collection].push(next);
   }
   if (Array.isArray(data.syncs) && data.syncs.length) {
@@ -271,6 +273,38 @@ function mergeById(collection, local, incoming) {
     list.push(item);
   }
   return list;
+}
+
+function contentFingerprint(collection, item) {
+  if (!item || typeof item !== 'object') return '';
+  const n = (v) => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const platform = /^(meta|facebook|fb|instagram|ig)$/i.test(String(item.platform || '').trim()) ? 'Meta' : 'TikTok';
+  if (collection === 'spend') return ['spend', platform, n(item.date), n(item.card), n(item.what), item.amount == null ? '' : String(+item.amount)].join('|');
+  if (collection === 'ads') return ['ads', n(item.creative_id || item.ad), n(item.date), n(item.hook), n(item.campaign), n(item.account)].join('|');
+  if (collection === 'journal') return ['journal', n(item.date), platform, n(item.tested), n(item.plan)].join('|');
+  if (collection === 'bans') return ['bans', n(item.date), n(item.account || item.acct), n(item.bc), n(item.reason)].join('|');
+  if (collection === 'creatives') return ['creatives', n(item.creative_id || item.ad)].join('|');
+  if (collection === 'winners') return ['winners', n(item.library_id || item.id)].join('|');
+  if (collection === 'breakdowns') return ['breakdowns', n(item.winner_id || item.library_id || item.id)].join('|');
+  if (collection === 'recurring') return ['recurring', platform, n(item.what), n(item.card), item.amount == null ? '' : String(+item.amount), n(item.frequency), n(item.start || item.billFrom)].join('|');
+  if (collection === 'recurringSkips') return ['skip', n(item.ruleId), n(item.date)].join('|');
+  if (collection === 'imports') return ['imports', n(item.name), n(item.type), n(item.rows), n(item.at)].join('|');
+  if (collection === 'syncs' || collection === 'syncsArchived') return ['sync', n(item.url)].join('|');
+  if (item.id != null && item.id !== '') return collection + '|id|' + String(item.id);
+  return '';
+}
+
+function fingerprintIndex(collection, list, record) {
+  const fp = contentFingerprint(collection, record);
+  if (!fp) return -1;
+  if (collection === 'imports' && record && record.name === 'Linked sheet') {
+    return list.findIndex((item) => item && item.name === 'Linked sheet' && String(item.type) === String(record.type) && String(item.rows) === String(record.rows));
+  }
+  const matches = [];
+  list.forEach((item, i) => { if (contentFingerprint(collection, item) === fp) matches.push(i); });
+  if (matches.length === 1) return matches[0];
+  if (matches.length > 1) return -2;
+  return -1;
 }
 
 export function recordKey(collection, item) {

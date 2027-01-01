@@ -50,6 +50,8 @@ a:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .nav button[aria-current=page]{color:var(--ink);background:var(--panel);box-shadow:inset 3px 0 0 var(--blue);font-weight:600}
 .nav .count{font-size:12px;color:var(--ink-3);font-variant-numeric:tabular-nums}
 .side-foot{margin-top:auto;font-size:12px;color:var(--ink-3);padding:0 8px}
+button.side-foot{all:unset;cursor:pointer;margin-top:auto;font-size:12px;line-height:1.35;padding:8px;border-radius:var(--radius-sm);text-align:left}
+button.side-foot:hover,button.side-foot:focus-visible{background:var(--line-2);color:var(--ink)}
 .platform-wrap{padding:0 4px}
 .platform-wrap .lab{display:block;font-size:11px;color:var(--ink-3);margin:0 0 6px 4px;letter-spacing:.04em;text-transform:uppercase}
 .platform-seg{display:flex;width:100%}
@@ -350,7 +352,9 @@ a.btn.lib:hover{background:var(--line-2);color:var(--ink);border-color:var(--ink
 .pass-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;max-width:420px;width:100%}
 .pass-card h2{margin:0 0 8px}
 .pass-card input{width:100%;margin:12px 0}
-.unsynced-banner{margin:0 0 14px;padding:10px 12px;border:1px solid var(--watch);border-radius:var(--radius-sm);background:var(--watch-soft);color:var(--ink);font-size:14px}
+.unsynced-banner{margin:0 0 14px;padding:10px 12px;border:1px solid var(--watch);border-radius:var(--radius-sm);background:var(--watch-soft);color:var(--ink);font-size:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.unsynced-banner p{margin:0}
+.unsynced-banner .btn{flex:none}
 
 @media (max-width:760px){
   .app{grid-template-columns:1fr}
@@ -399,7 +403,7 @@ a.btn.lib:hover{background:var(--line-2);color:var(--ink);border-color:var(--ink
       <button data-view="spend">Spend <span class="count" id="c-spend"></span></button>
       <button data-view="data">Import &amp; data</button>
     </nav>
-    <div class="side-foot" id="saved-note">Only saved on this device: enter the passcode to save everywhere</div>
+    <button type="button" class="side-foot" id="saved-note">Only saved on this device: enter the passcode to save everywhere</button>
   </aside>
   <main id="view" tabindex="-1"></main>
 </div>
@@ -1150,7 +1154,7 @@ function render() {
       $('#view').prepend(banner);
     }
     banner.hidden = false;
-    banner.textContent = bannerText;
+    banner.innerHTML = `<p>${esc(bannerText)}</p><button type="button" class="btn primary" id="unsynced-pass">Enter passcode</button>`;
   } else if (banner) banner.remove();
 }
 
@@ -2731,7 +2735,7 @@ function renderData() {
 const GH_TOKEN_KEY = STORE + '.githubToken';
 const GH_QUEUE_KEY = STORE + '.githubSaveQueue';
 const GH_REPO = 'acewin1/ad-lab';
-const GH_PREVIEW_BRANCH = 'cursor/spend-recurring-tick-d44a';
+const GH_PREVIEW_BRANCH = 'cursor/unsynced-banner-passcode-d44a';
 const SAVE_HELPER = 'https://ad-lab-save.acewinlol01.workers.dev';
 let githubSaveTimer = null;
 let githubSaving = false;
@@ -2855,8 +2859,14 @@ function askForPasscode() {
 function finishPassPrompt(ok) {
   const modal = $('#pass-modal');
   if (modal) modal.classList.remove('on');
+  const input = $('#pass-input');
+  if (input) input.value = '';
   const waiters = passWaiters.splice(0);
   waiters.forEach((resolve) => resolve(ok));
+}
+function openPasscodeFromNote() {
+  if (!canSave) return;
+  askForPasscode();
 }
 async function checkPasscode(passcode) {
   let res;
@@ -2971,6 +2981,16 @@ function bindPasscodeForm() {
   });
   const cancel = $('#pass-cancel');
   if (cancel) cancel.addEventListener('click', () => finishPassPrompt(false));
+  const modal = $('#pass-modal');
+  if (modal) modal.addEventListener('click', (e) => { if (e.target === modal) finishPassPrompt(false); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && $('#pass-modal') && $('#pass-modal').classList.contains('on')) finishPassPrompt(false);
+  });
+  const note = $('#saved-note');
+  if (note) note.addEventListener('click', () => openPasscodeFromNote());
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('#unsynced-pass') || e.target.closest('#unsynced-banner')) openPasscodeFromNote();
+  });
 }
 bindPasscodeForm();
 window.addEventListener('online', () => flushGithubSave());
@@ -3105,9 +3125,106 @@ function mergeBriefs(local, incoming) {
   });
   return list;
 }
+function contentFingerprint(kind, item) {
+  if (!item || typeof item !== 'object') return '';
+  const n = (v) => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (kind === 'spend') return ['spend', platformOf(item), String(dateKey(item.date) || item.date || ''), n(item.card), n(item.what), item.amount == null ? '' : String(+item.amount)].join('|');
+  if (kind === 'ads') return ['ads', n(item.creative_id || item.ad), n(item.date), n(item.hook), n(item.campaign), n(item.account)].join('|');
+  if (kind === 'journal') return ['journal', n(item.date), platformOf(item), n(item.tested), n(item.plan)].join('|');
+  if (kind === 'bans') return ['bans', n(item.date), n(item.account || item.acct), n(item.bc), n(item.reason)].join('|');
+  if (kind === 'creatives') return ['creatives', n(item.creative_id || item.ad)].join('|');
+  if (kind === 'winners') return ['winners', n(item.library_id || item.id)].join('|');
+  if (kind === 'breakdowns') return ['breakdowns', n(item.winner_id || item.library_id || item.id)].join('|');
+  if (kind === 'recurring') return ['recurring', platformOf(item), n(item.what), n(item.card), item.amount == null ? '' : String(+item.amount), n(item.frequency), n(item.start || item.billFrom)].join('|');
+  if (kind === 'recurringSkips') return ['skip', n(item.ruleId), n(item.date)].join('|');
+  if (kind === 'imports') return ['imports', n(item.name), n(item.type), n(item.rows), n(item.at)].join('|');
+  if (kind === 'syncs' || kind === 'syncsArchived') return ['sync', n(item.url)].join('|');
+  if (item.id != null && item.id !== '') return kind + '|id|' + String(item.id);
+  return kind + '|' + hash(JSON.stringify(item));
+}
 function spendFingerprint(x) {
-  if (!x) return '';
-  return [platformOf(x), String(dateKey(x.date) || x.date || ''), String(x.what || '').trim().toLowerCase(), String(x.amount == null ? '' : +x.amount)].join('|');
+  return contentFingerprint('spend', x);
+}
+function pairLocalRecords(kind, localList, remoteList) {
+  const remote = Array.isArray(remoteList) ? remoteList : [];
+  const remoteIds = new Set(remote.map((item) => item && item.id != null && item.id !== '' ? String(item.id) : '').filter(Boolean));
+  const unused = new Map();
+  remote.forEach((item) => {
+    const fp = contentFingerprint(kind, item);
+    if (!fp) return;
+    unused.set(fp, (unused.get(fp) || 0) + 1);
+  });
+  const known = new Set();
+  (localList || []).forEach((item, index) => {
+    if (!item || typeof item !== 'object') return;
+    const id = item.id != null && item.id !== '' ? String(item.id) : '';
+    if (id && remoteIds.has(id)) {
+      known.add(index);
+      const fp = contentFingerprint(kind, item);
+      const left = unused.get(fp) || 0;
+      if (fp && left > 0) unused.set(fp, left - 1);
+    }
+  });
+  (localList || []).forEach((item, index) => {
+    if (known.has(index) || !item || typeof item !== 'object') return;
+    const fp = contentFingerprint(kind, item);
+    const left = unused.get(fp) || 0;
+    if (fp && left > 0) {
+      unused.set(fp, left - 1);
+      known.add(index);
+    }
+  });
+  return known;
+}
+function dedupeAgainstRemote(kind, localList, remoteList) {
+  const remote = Array.isArray(remoteList) ? remoteList : [];
+  const local = Array.isArray(localList) ? localList : [];
+  const paired = pairLocalRecords(kind, local, remote);
+  const localById = new Map();
+  local.forEach((item) => {
+    if (item && item.id != null && item.id !== '') localById.set(String(item.id), item);
+  });
+  const out = remote.map((item) => {
+    if (!item || item.id == null || item.id === '') return item;
+    const localMatch = localById.get(String(item.id));
+    return localMatch ? { ...item, ...localMatch, id: item.id } : item;
+  });
+  const seen = new Set(out.map((item) => item && item.id != null && item.id !== '' ? String(item.id) : contentFingerprint(kind, item)));
+  local.forEach((item, index) => {
+    if (!item || paired.has(index)) return;
+    const id = item.id != null && item.id !== '' ? String(item.id) : contentFingerprint(kind, item);
+    if (id && seen.has(id)) return;
+    if (id) seen.add(id);
+    out.push(item);
+  });
+  const remoteIds = new Set(remote.map((item) => item && item.id != null && item.id !== '' ? String(item.id) : '').filter(Boolean));
+  const remoteFp = new Map();
+  remote.forEach((item) => {
+    const fp = contentFingerprint(kind, item);
+    if (fp) remoteFp.set(fp, (remoteFp.get(fp) || 0) + 1);
+  });
+  return out.filter((item) => {
+    const id = item && item.id != null && item.id !== '' ? String(item.id) : '';
+    if (id && remoteIds.has(id)) return true;
+    const fp = contentFingerprint(kind, item);
+    const left = remoteFp.get(fp) || 0;
+    if (fp && left > 0) { remoteFp.set(fp, left - 1); return false; }
+    return true;
+  });
+}
+function mergeImports(local, remote) {
+  const out = Array.isArray(remote) ? remote.slice() : [];
+  const exact = new Set(out.map((item) => contentFingerprint('imports', item)));
+  const sheetKinds = new Set(out.filter((item) => item && item.name === 'Linked sheet').map((item) => [item.name, item.type, item.rows].join('|')));
+  (local || []).forEach((item) => {
+    if (!item) return;
+    const key = contentFingerprint('imports', item);
+    if (exact.has(key)) return;
+    if (item.name === 'Linked sheet' && sheetKinds.has([item.name, item.type, item.rows].join('|'))) return;
+    exact.add(key);
+    out.push(item);
+  });
+  return out;
 }
 function dedupeSpendAgainstRemote(list, remoteSpend) {
   const remote = Array.isArray(remoteSpend) ? remoteSpend : [];
@@ -3144,28 +3261,52 @@ function mergeLocalStates(base, extra) {
   out.rules = { ...DEFAULT_RULES, ...(base && base.rules || {}), ...(extra && extra.rules || {}), adSpendCats: { ...((extra && extra.rules && extra.rules.adSpendCats) || {}), ...((base && base.rules && base.rules.adSpendCats) || {}) } };
   return out;
 }
-function recordKnown(remoteList, kind, item) {
-  const key = collectionKey(kind, item);
-  return (remoteList || []).some((row) => collectionKey(kind, row) === key || (kind === 'spend' && spendFingerprint(row) === spendFingerprint(item)));
-}
+const UNSYNCED_SKIP = new Set(['imports', 'syncsArchived']);
+const UNSYNCED_LABELS = {
+  ads: ['ad', 'ads'],
+  spend: ['spend charge', 'spend charges'],
+  bans: ['ban', 'bans'],
+  journal: ['journal note', 'journal notes'],
+  creatives: ['creative', 'creatives'],
+  recurring: ['subscription', 'subscriptions'],
+  recurringSkips: ['skipped charge', 'skipped charges'],
+  winners: ['winner', 'winners'],
+  breakdowns: ['breakdown', 'breakdowns'],
+  playbook: ['playbook note', 'playbook notes'],
+  briefs: ['brief', 'briefs'],
+  creativeAssets: ['finished creative', 'finished creatives'],
+  unmatchedSavedFiles: ['saved file', 'saved files'],
+};
 function markUnsyncedRecords(remote) {
   let count = 0;
+  const summary = {};
   ARCHIVE_KINDS.forEach((kind) => {
     const keyKind = kind === 'syncsArchived' ? 'syncs' : kind;
-    const remoteList = remote && remote[kind];
-    (state[kind] || []).forEach((item) => {
+    const remoteList = kind === 'syncsArchived'
+      ? [...((remote && remote.syncsArchived) || []), ...((remote && remote.syncs) || [])]
+      : (remote && remote[kind]);
+    const known = pairLocalRecords(keyKind, state[kind], remoteList);
+    (state[kind] || []).forEach((item, index) => {
       if (!item || typeof item !== 'object') return;
-      if (!recordKnown(remoteList, keyKind, item)) { item.unsynced = true; count++; }
-      else delete item.unsynced;
+      if (UNSYNCED_SKIP.has(kind) || known.has(index)) { delete item.unsynced; return; }
+      item.unsynced = true;
+      count++;
+      summary[kind] = (summary[kind] || 0) + 1;
     });
   });
   state.unsyncedCount = count;
+  state.unsyncedSummary = summary;
   return count;
 }
 function unsyncedBannerText() {
-  const n = state.unsyncedCount || 0;
-  if (!n) return '';
-  return n + (n === 1 ? ' change' : ' changes') + ' only on this device, enter passcode to save everywhere';
+  const summary = state.unsyncedSummary || {};
+  const parts = Object.keys(summary).filter((kind) => summary[kind]).map((kind) => {
+    const n = summary[kind];
+    const labels = UNSYNCED_LABELS[kind] || [kind, kind];
+    return n + ' ' + (n === 1 ? labels[0] : labels[1]);
+  });
+  if (!parts.length) return '';
+  return parts.join(', ') + ' only on this device';
 }
 function clearUnsyncedFlags() {
   ARCHIVE_KINDS.forEach((kind) => {
@@ -3173,13 +3314,15 @@ function clearUnsyncedFlags() {
     ((state.archivedHold && state.archivedHold[kind]) || []).forEach((item) => { if (item && typeof item === 'object') delete item.unsynced; });
   });
   state.unsyncedCount = 0;
+  state.unsyncedSummary = {};
 }
 function applyGithubData(incoming) {
   const localBefore = JSON.parse(JSON.stringify(stateForStorage()));
   ['ads', 'spend', 'bans', 'journal', 'creatives', 'imports', 'recurringSkips', 'breakdowns', 'playbook', 'creativeAssets', 'unmatchedSavedFiles'].forEach((kind) => {
     if (Array.isArray(incoming[kind])) state[kind] = mergeByKey(state[kind], incoming[kind], kind);
   });
-  state.spend = dedupeSpendAgainstRemote(state.spend, incoming.spend);
+  state.spend = dedupeAgainstRemote('spend', state.spend, incoming.spend);
+  if (Array.isArray(incoming.imports) || Array.isArray(state.imports)) state.imports = mergeImports(state.imports, incoming.imports);
   if (Array.isArray(incoming.syncsArchived)) state.syncsArchived = mergeByKey(state.syncsArchived, incoming.syncsArchived, 'syncs');
   if (Array.isArray(incoming.syncs)) state.syncsArchived = mergeByKey(state.syncsArchived, incoming.syncs, 'syncs');
   archiveSheetSyncs(state);
@@ -3198,10 +3341,10 @@ function applyGithubData(incoming) {
     state.rules = { ...DEFAULT_RULES, ...(state.rules || {}), ...incoming.rules, adSpendCats: { ...remoteCats, ...localCats } };
   }
   // Put back any local record the merge did not keep.
-  ['ads', 'spend', 'bans', 'journal', 'creatives', 'imports', 'recurring', 'recurringSkips', 'winners', 'breakdowns', 'playbook', 'briefs', 'creativeAssets', 'unmatchedSavedFiles'].forEach((kind) => {
-    state[kind] = mergeByKey(incoming[kind], localBefore[kind], kind);
+  ['ads', 'spend', 'bans', 'journal', 'creatives', 'recurring', 'recurringSkips', 'winners', 'breakdowns', 'playbook', 'briefs', 'creativeAssets', 'unmatchedSavedFiles'].forEach((kind) => {
+    state[kind] = dedupeAgainstRemote(kind, localBefore[kind], incoming[kind]);
   });
-  state.spend = dedupeSpendAgainstRemote(state.spend, incoming.spend);
+  state.imports = mergeImports(localBefore.imports, incoming.imports);
   markUnsyncedRecords(incoming);
   normalizePlatforms(state);
   normalizeRecurringState(state);
