@@ -3019,26 +3019,26 @@ function spendFingerprint(x) {
   if (!x) return '';
   return [platformOf(x), String(dateKey(x.date) || x.date || ''), String(x.what || '').trim().toLowerCase(), String(x.amount == null ? '' : +x.amount)].join('|');
 }
-function dedupeSpend(list) {
+function dedupeSpendAgainstRemote(list, remoteSpend) {
+  const remote = Array.isArray(remoteSpend) ? remoteSpend : [];
+  const remoteIds = new Set(remote.map((item) => item && item.id != null ? String(item.id) : '').filter(Boolean));
+  const remoteFp = new Set(remote.map(spendFingerprint).filter(Boolean));
   const out = [];
-  const seenId = new Map();
-  const seenFp = new Map();
+  const seenId = new Set();
+  remote.forEach((item) => {
+    if (!item) return;
+    const id = item.id != null && item.id !== '' ? String(item.id) : '';
+    if (id && seenId.has(id)) return;
+    if (id) seenId.add(id);
+    out.push(item);
+  });
   (list || []).forEach((item) => {
     if (!item) return;
     const id = item.id != null && item.id !== '' ? String(item.id) : '';
+    if (id && (remoteIds.has(id) || seenId.has(id))) return;
     const fp = spendFingerprint(item);
-    const at = (id && seenId.has(id)) ? seenId.get(id) : (fp && seenFp.has(fp) ? seenFp.get(fp) : -1);
-    if (at >= 0) {
-      const old = out[at];
-      const keepRemoteId = old && String(old.id || '').startsWith('s-meta-') ? old : item;
-      const other = keepRemoteId === old ? item : old;
-      out[at] = { ...other, ...keepRemoteId, id: keepRemoteId.id || other.id, notes: keepRemoteId.notes || other.notes || '' };
-      if (id) seenId.set(id, at);
-      if (fp) seenFp.set(fp, at);
-      return;
-    }
-    if (id) seenId.set(id, out.length);
-    if (fp) seenFp.set(fp, out.length);
+    if (fp && remoteFp.has(fp)) return;
+    if (id) seenId.add(id);
     out.push(item);
   });
   return out;
@@ -3048,7 +3048,7 @@ function mergeLocalStates(base, extra) {
   ['ads', 'spend', 'bans', 'journal', 'creatives', 'imports', 'recurring', 'recurringSkips', 'winners', 'breakdowns', 'playbook', 'briefs', 'creativeAssets', 'unmatchedSavedFiles', 'syncsArchived'].forEach((kind) => {
     out[kind] = mergeByKey(base && base[kind], extra && extra[kind], kind === 'syncsArchived' ? 'syncs' : kind);
   });
-  out.spend = dedupeSpend(out.spend);
+  out.spend = [...(out.spend || [])];
   out.names = mergeNames(base && base.names, extra && extra.names);
   out.ignored = [...new Set([...(base && base.ignored || []), ...(extra && extra.ignored || [])])];
   out.rules = { ...DEFAULT_RULES, ...(base && base.rules || {}), ...(extra && extra.rules || {}), adSpendCats: { ...((extra && extra.rules && extra.rules.adSpendCats) || {}), ...((base && base.rules && base.rules.adSpendCats) || {}) } };
@@ -3089,7 +3089,7 @@ function applyGithubData(incoming) {
   ['ads', 'spend', 'bans', 'journal', 'creatives', 'imports', 'recurringSkips', 'breakdowns', 'playbook', 'creativeAssets', 'unmatchedSavedFiles'].forEach((kind) => {
     if (Array.isArray(incoming[kind])) state[kind] = mergeByKey(state[kind], incoming[kind], kind);
   });
-  state.spend = dedupeSpend(state.spend);
+  state.spend = dedupeSpendAgainstRemote(state.spend, incoming.spend);
   if (Array.isArray(incoming.syncsArchived)) state.syncsArchived = mergeByKey(state.syncsArchived, incoming.syncsArchived, 'syncs');
   if (Array.isArray(incoming.syncs)) state.syncsArchived = mergeByKey(state.syncsArchived, incoming.syncs, 'syncs');
   archiveSheetSyncs(state);
@@ -3111,7 +3111,7 @@ function applyGithubData(incoming) {
   ['ads', 'spend', 'bans', 'journal', 'creatives', 'imports', 'recurring', 'recurringSkips', 'winners', 'breakdowns', 'playbook', 'briefs', 'creativeAssets', 'unmatchedSavedFiles'].forEach((kind) => {
     state[kind] = mergeByKey(incoming[kind], localBefore[kind], kind);
   });
-  state.spend = dedupeSpend([...(incoming.spend || []), ...(state.spend || [])]);
+  state.spend = dedupeSpendAgainstRemote(state.spend, incoming.spend);
   markUnsyncedRecords(incoming);
   normalizePlatforms(state);
   normalizeRecurringState(state);
