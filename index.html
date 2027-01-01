@@ -34,6 +34,9 @@ body{
   background-size:24px 24px; font-size:15px; line-height:1.45; -webkit-font-smoothing:antialiased;
 }
 button,input,select{font:inherit;color:inherit}
+a,a:visited{color:var(--blue)}
+a:hover{color:var(--ink);text-decoration-thickness:2px}
+a:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .app{display:grid;grid-template-columns:228px 1fr;min-height:100vh}
 .side{position:sticky;top:0;height:100vh;padding:24px 16px;border-right:1px solid var(--line);background:var(--paper);display:flex;flex-direction:column;gap:18px;overflow:auto}
@@ -132,8 +135,11 @@ tr.detail td{background:var(--paper);padding:14px 16px}
 .toolbar select{max-width:100%}
 input[type=search],input[type=text],input[type=url],input[type=number],select{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-sm);padding:8px 10px;min-width:0;max-width:100%;width:100%}
 .toolbar input[type=search],.toolbar select,.toolbar input[type=url],.toolbar input[type=text]{width:auto}
-.btn{cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:var(--radius-sm);padding:8px 14px;font-weight:550}
+.btn{cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:var(--radius-sm);padding:8px 14px;font-weight:550;color:var(--ink);text-decoration:none}
+a.btn,a.btn:visited{color:var(--ink);text-decoration:none}
 .btn:hover{border-color:var(--ink-3)}
+a.btn:hover{border-color:var(--ink-2);color:var(--ink)}
+a.btn:focus-visible,.btn:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .btn.primary{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 .btn.danger{color:var(--kill)}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--radius-sm);overflow:hidden;background:var(--panel)}
@@ -245,10 +251,13 @@ svg.trend .v{fill:var(--ink);font-weight:600}
 .win-card,.asset-card,.brief-card,.play-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px;display:flex;flex-direction:column;gap:8px;min-width:0}
 .win-card h3,.asset-card h3,.brief-card h3,.play-card h3{margin:0;font-size:16px;font-weight:650;line-height:1.3}
 .win-copy{color:var(--ink-2);font-size:13px;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;margin:0}
-.win-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:auto;padding-top:6px}
-.btn.saved{background:var(--win);color:#fff;border-color:var(--win);font-weight:650}
-.btn.saved:hover{filter:brightness(1.05)}
-.lib-note{display:block;font-size:11px;color:var(--ink-3);margin-top:2px}
+.win-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;margin-top:auto;padding-top:6px}
+.btn.saved,a.btn.saved,a.btn.saved:visited{background:var(--win);color:#fff;border-color:var(--win);font-weight:650;text-decoration:none}
+.btn.saved:hover,a.btn.saved:hover{filter:brightness(1.08);background:var(--win);color:#fff;border-color:var(--win)}
+.lib-action{display:flex;flex-direction:column;align-items:stretch;gap:4px;width:max-content;max-width:7.4rem}
+a.btn.lib,a.btn.lib:visited{background:transparent;color:var(--ink);border-color:var(--line);text-decoration:none;text-align:center}
+a.btn.lib:hover{background:var(--line-2);color:var(--ink);border-color:var(--ink-2)}
+.lib-note{display:block;font-size:11px;color:var(--ink-2);line-height:1.3}
 .no-copy{font-size:13px;color:var(--watch);font-weight:600}
 .detail-layout{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:16px}
 @media (max-width:900px){.detail-layout{grid-template-columns:1fr}}
@@ -3043,7 +3052,7 @@ function savedCopyBtn(w, extraClass) {
 }
 function libraryLink(w) {
   const url = w.library_url || ('https://www.facebook.com/ads/library/?id=' + w.library_id);
-  return `<div><a href="${esc(url)}" target="_blank" rel="noopener">Ad Library</a><span class="lib-note">may stop working when the ad ends</span></div>`;
+  return `<div class="lib-action"><a class="btn lib" href="${esc(url)}" target="_blank" rel="noopener">Ad Library</a><span class="lib-note">may stop working when the ad ends</span></div>`;
 }
 
 const winnersUI = { q: '', advertiser: '', offer: '', status: '', date: '', keyword: '', analyzed: '', open: null };
