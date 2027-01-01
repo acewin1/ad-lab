@@ -8,7 +8,7 @@ Edits save in this browser first. To save everywhere, the owner enters the Ad La
 
 ## Save helper
 
-The Cloudflare Worker `ad-lab-save` lives at `https://ad-lab-save.acewinlol01.workers.dev`. It accepts `POST /check-passcode` and `POST /save`. The GitHub token and passcode are Worker secrets, not files in this repo. The live site writes to `main`. The branch preview writes only to `cursor/unsynced-banner-passcode-d44a`. Opening the app merges GitHub `data.json` with records already on the device and never drops the local-only ones.
+The Cloudflare Worker `ad-lab-save` lives at `https://ad-lab-save.acewinlol01.workers.dev`. It accepts `POST /check-passcode` and `POST /save`. The GitHub token and passcode are Worker secrets, not files in this repo. The live site writes to `main`. The branch preview writes only to `cursor/visible-spend-toggles-d44a`. Opening the app merges GitHub `data.json` with records already on the device and never drops the local-only ones.
 
 ## Recurring spend
 
