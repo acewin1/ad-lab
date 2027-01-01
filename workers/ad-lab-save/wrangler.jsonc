@@ -1,0 +1,17 @@
+{
+  "name": "ad-lab-save",
+  "main": "src/index.js",
+  "compatibility_date": "2027-01-01",
+  "account_id": "2fa7ac128dec1c056f638b55488b6723",
+  "workers_dev": true,
+  "observability": {
+    "enabled": true,
+    "traces": { "enabled": true }
+  },
+  "kv_namespaces": [
+    {
+      "binding": "LIMITS",
+      "id": "f8579ad229bc4579a797f57dc7cfc00b"
+    }
+  ]
+}
