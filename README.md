@@ -8,11 +8,11 @@ Edits save in this browser first. To save everywhere, the owner enters the Ad La
 
 ## Save helper
 
-The Cloudflare Worker `ad-lab-save` lives at `https://ad-lab-save.acewinlol01.workers.dev`. It accepts `POST /check-passcode` and `POST /save`. The GitHub token and passcode are Worker secrets, not files in this repo. The live site writes to `main`. The branch preview writes only to `cursor/hotfix-keep-local-records-d44a`. Opening the app merges GitHub `data.json` with records already on the device and never drops the local-only ones.
+The Cloudflare Worker `ad-lab-save` lives at `https://ad-lab-save.acewinlol01.workers.dev`. It accepts `POST /check-passcode` and `POST /save`. The GitHub token and passcode are Worker secrets, not files in this repo. The live site writes to `main`. The branch preview writes only to `cursor/spend-recurring-tick-d44a`. Opening the app merges GitHub `data.json` with records already on the device and never drops the local-only ones.
 
 ## Recurring spend
 
-On **Spend**, add or edit a charge and tick **Recurring**. Choose weekly, monthly (the default), or yearly. Spend stays one-time unless you turn that on.
+On **Spend**, tick **Recurring** on a charge in the Every charge list, or add or edit a charge and tick **Recurring**. Choose weekly, monthly (the default), or yearly. Spend stays one-time unless you turn that on. Unticking a subscription asks before stopping it, and past charges stay.
 
 Each due date adds a normal spend row with the same description, card, amount, and platform. Future dates are not counted. If the app was closed, opening it catches up every missed date through today, once each.
 
