@@ -301,6 +301,39 @@ a.btn.lib:hover{background:var(--line-2);color:var(--ink);border-color:var(--ink
 .variant-list .rowline{display:flex;gap:6px}
 .variant-list input{flex:1}
 .unmatched{margin-top:20px}
+.win-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 14px}
+.win-stat{all:unset;cursor:pointer;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px}
+.win-stat:hover{border-color:var(--ink-3)}
+.win-stat:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.win-stat b{display:block;font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.win-stat span{color:var(--ink-2);font-size:13px}
+.win-tools{position:sticky;top:0;z-index:4;background:var(--paper);padding:8px 0 10px;margin-bottom:8px}
+.win-tools .toolbar{margin-bottom:8px}
+.win-tools input[type=date]{width:auto;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-sm);padding:8px 10px;color:var(--ink)}
+.win-count{color:var(--ink-2);font-size:13px;margin:0}
+.win-grid.compact{grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:10px}
+.win-grid.compact .win-card{padding:12px;gap:6px}
+.win-grid.compact .win-card h3{font-size:14px}
+.win-grid.compact .win-copy{-webkit-line-clamp:2}
+.win-grid.compact .lib-note{display:none}
+.win-grid.compact .lib-action{max-width:none}
+.win-list td{vertical-align:middle}
+.win-list .win-row-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:16rem}
+.win-list .btn{padding:6px 8px;font-size:12px}
+.win-list td:last-child{width:16.5rem}
+.win-list .lib-note{display:none}
+.win-list .lib-action{max-width:none}
+.win-pager{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:14px}
+.win-pager .btn[aria-current=page]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.win-group{border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);margin-bottom:10px}
+.win-group>summary{cursor:pointer;padding:12px 14px;font-weight:650;display:flex;justify-content:space-between;gap:12px}
+.win-group .win-group-body{padding:0 12px 12px}
+.win-panel{position:fixed;inset:0;background:rgba(14,21,29,.45);z-index:35;display:flex;justify-content:flex-end}
+.win-panel-card{width:min(560px,100%);height:100%;overflow:auto;background:var(--panel);border-left:1px solid var(--line);padding:20px}
+@media (max-width:760px){
+  .win-stats{grid-template-columns:1fr 1fr}
+  .win-tools{top:52px}
+}
 .copy-full{white-space:pre-wrap;font-size:14px;line-height:1.5}
 .save-status{font-size:12px;line-height:1.35;color:var(--ink-2)}
 .save-status.ok{color:var(--win)}
@@ -3080,69 +3113,241 @@ function libraryLink(w) {
   return `<div class="lib-action"><a class="btn lib" href="${esc(url)}" target="_blank" rel="noopener">Ad Library</a><span class="lib-note">may stop working when the ad ends</span></div>`;
 }
 
-const winnersUI = { q: '', advertiser: '', offer: '', status: '', date: '', keyword: '', analyzed: '', open: null };
+const WIN_PAGE = 24;
+const winnersUI = {
+  q: '', advertiser: '', offer: '', status: '', analyzed: '', saved: '', format: '',
+  from: '', to: '', sort: 'newest', view: 'grid', group: false, page: 1, open: null,
+  collapsed: {},
+};
+function winnerStartDate(w) {
+  const m = String((w && w.dates) || '').match(/Started running on ([A-Za-z]{3,9} \d{1,2}, \d{4})/i);
+  if (!m) return null;
+  const d = new Date(m[1] + ' UTC');
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+function winnerStartISO(w) {
+  const d = winnerStartDate(w);
+  return d ? d.toISOString().slice(0, 10) : '';
+}
+function winnerDaysRunning(w) {
+  const d = winnerStartDate(w);
+  if (!d) return null;
+  const today = new Date();
+  const utcToday = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  return Math.max(0, Math.round((utcToday - d.getTime()) / 86400000));
+}
+function winnerFormat(w) {
+  const blob = [w && w.saved_file_type, w && w.saved_file_folder, w && w.saved_file_name].join(' ').toLowerCase();
+  if (/video|mp4|vids/.test(blob)) return 'video';
+  if (/image|jpeg|jpg|png|webp|static/.test(blob)) return 'image';
+  return '';
+}
+function winnerIsActive(w) { return /active/i.test(String((w && w.status) || '')) && !/inactive/i.test(String((w && w.status) || '')); }
+function analyzedWinnerIds() {
+  return new Set((state.breakdowns || []).map((b) => b.winner_id || ('w-' + asStringId(b.library_id))));
+}
+function winnerAnalyzed(w, ids) {
+  return ids.has(w.id) || ids.has('w-' + asStringId(w.library_id));
+}
+function winnerMatches(w, ids) {
+  const q = winnersUI.q.trim().toLowerCase();
+  const blob = [w.advertiser, w.ad_copy, w.search_keywords, w.library_id].join(' ').toLowerCase();
+  const start = winnerStartISO(w);
+  const analyzed = winnerAnalyzed(w, ids);
+  const saved = !!w.saved_file_url;
+  const format = winnerFormat(w);
+  const active = winnerIsActive(w);
+  return (!q || blob.includes(q))
+    && (!winnersUI.advertiser || w.advertiser === winnersUI.advertiser)
+    && (!winnersUI.offer || w.offer_group === winnersUI.offer)
+    && (!winnersUI.status || (winnersUI.status === 'Active' ? active : !active))
+    && (!winnersUI.analyzed || (winnersUI.analyzed === 'yes' ? analyzed : !analyzed))
+    && (!winnersUI.saved || (winnersUI.saved === 'yes' ? saved : !saved))
+    && (!winnersUI.format || format === winnersUI.format)
+    && (!winnersUI.from || (start && start >= winnersUI.from))
+    && (!winnersUI.to || (start && start <= winnersUI.to));
+}
+function sortWinners(rows) {
+  const list = rows.slice();
+  if (winnersUI.sort === 'az') {
+    list.sort((a, b) => String(a.advertiser || '').localeCompare(String(b.advertiser || '')) || String(a.library_id).localeCompare(String(b.library_id)));
+  } else if (winnersUI.sort === 'longest') {
+    list.sort((a, b) => {
+      const aa = winnerIsActive(a) ? 0 : 1, bb = winnerIsActive(b) ? 0 : 1;
+      if (aa !== bb) return aa - bb;
+      return (winnerStartISO(a) || '9999').localeCompare(winnerStartISO(b) || '9999');
+    });
+  } else {
+    list.sort((a, b) => (winnerStartISO(b) || '').localeCompare(winnerStartISO(a) || '') || String(a.advertiser || '').localeCompare(String(b.advertiser || '')));
+  }
+  return list;
+}
+function clearWinnerFilters() {
+  winnersUI.q = ''; winnersUI.advertiser = ''; winnersUI.offer = ''; winnersUI.status = '';
+  winnersUI.analyzed = ''; winnersUI.saved = ''; winnersUI.format = ''; winnersUI.from = ''; winnersUI.to = '';
+  winnersUI.page = 1;
+}
+function winnerPageButtons(page, pages) {
+  if (pages <= 1) return '';
+  const nums = [];
+  for (let i = 1; i <= pages; i++) {
+    if (i === 1 || i === pages || Math.abs(i - page) <= 1) nums.push(i);
+    else if (nums[nums.length - 1] !== '…') nums.push('…');
+  }
+  return `<div class="win-pager">
+    <button class="btn" data-wpage="${page - 1}" ${page <= 1 ? 'disabled' : ''}>Previous</button>
+    ${nums.map((n) => n === '…' ? '<span class="muted">…</span>' : `<button class="btn" data-wpage="${n}" ${n === page ? 'aria-current="page"' : ''}>${n}</button>`).join('')}
+    <button class="btn" data-wpage="${page + 1}" ${page >= pages ? 'disabled' : ''}>Next</button>
+  </div>`;
+}
+function winnerListHTML(rows, ids) {
+  return `<div class="tbl-wrap"><table class="fit win-list"><thead><tr>
+    <th>Advertiser</th><th>Offer</th><th>Started</th><th>Days running</th><th>Status</th><th>Analyzed</th><th></th>
+  </tr></thead><tbody>${rows.map((w) => {
+    const days = winnerDaysRunning(w);
+    const start = winnerStartISO(w);
+    return `<tr>
+      <td>${esc(w.advertiser || 'Unknown')}</td>
+      <td>${esc(w.offer_group || '—')}</td>
+      <td>${start ? esc(start) : '—'}</td>
+      <td>${days == null ? '—' : int(days)}</td>
+      <td><span class="tag ${winnerIsActive(w) ? 't-win' : 't-early'}">${esc(w.status || 'Unknown')}</span></td>
+      <td>${winnerAnalyzed(w, ids) ? 'Yes' : 'No'}</td>
+      <td class="col-action" style="width:auto"><div class="win-row-actions">${savedCopyBtn(w)}${libraryLink(w)}<button class="btn" data-wopen="${esc(w.id)}">Details</button></div></td>
+    </tr>`;
+  }).join('')}</tbody></table></div>`;
+}
+function winnerGridHTML(rows, ids) {
+  return `<div class="win-grid compact">${rows.map((w) => winnerCardHTML(w, winnerAnalyzed(w, ids))).join('')}</div>`;
+}
+function winnerResultsHTML(rows, ids) {
+  if (!rows.length) return `<div class="panel empty"><p class="note" style="margin:0">No winners match those filters.</p></div>`;
+  if (!winnersUI.group) return winnersUI.view === 'list' ? winnerListHTML(rows, ids) : winnerGridHTML(rows, ids);
+  const groups = [];
+  const map = new Map();
+  rows.forEach((w) => {
+    const key = w.advertiser || 'Unknown advertiser';
+    if (!map.has(key)) { map.set(key, []); groups.push(key); }
+    map.get(key).push(w);
+  });
+  return groups.map((name) => {
+    const items = map.get(name);
+    const open = winnersUI.collapsed[name] === false;
+    return `<details class="win-group" data-wgroup="${esc(name)}" ${open ? 'open' : ''}>
+      <summary><span>${esc(name)}</span><span class="muted">${plural(items.length, 'winner')}</span></summary>
+      <div class="win-group-body">${open ? (winnersUI.view === 'list' ? winnerListHTML(items, ids) : winnerGridHTML(items, ids)) : ''}</div>
+    </details>`;
+  }).join('');
+}
 function renderWinners() {
   const el = $('#view');
   normalizePipeline(state);
   const all = state.winners || [];
+  const ids = analyzedWinnerIds();
   const advertisers = [...new Set(all.map((w) => w.advertiser).filter(Boolean))].sort();
   const offers = [...new Set(all.map((w) => w.offer_group).filter(Boolean))].sort();
-  const statuses = [...new Set(all.map((w) => w.status).filter(Boolean))].sort();
-  const dates = [...new Set(all.map((w) => w.dates).filter(Boolean))];
-  const keywords = [...new Set(all.flatMap(winnerKeywords))].sort();
-  const analyzedIds = new Set((state.breakdowns || []).map((b) => b.winner_id || ('w-' + asStringId(b.library_id))));
-  let rows = all.filter((w) => {
-    const q = winnersUI.q.toLowerCase();
-    const blob = [w.advertiser, w.offer_group, w.status, w.dates, w.library_id, w.ad_copy, w.search_keywords, w.saved_file_name].join(' ').toLowerCase();
-    const analyzed = analyzedIds.has(w.id) || !!(breakdownFor(w));
-    return (!q || blob.includes(q))
-      && (!winnersUI.advertiser || w.advertiser === winnersUI.advertiser)
-      && (!winnersUI.offer || w.offer_group === winnersUI.offer)
-      && (!winnersUI.status || w.status === winnersUI.status)
-      && (!winnersUI.date || w.dates === winnersUI.date)
-      && (!winnersUI.keyword || winnerKeywords(w).includes(winnersUI.keyword) || String(w.search_keywords).toLowerCase().includes(winnersUI.keyword.toLowerCase()))
-      && (!winnersUI.analyzed || (winnersUI.analyzed === 'yes' ? analyzed : !analyzed));
-  });
+  const filtered = sortWinners(all.filter((w) => winnerMatches(w, ids)));
+  let pageRows = filtered;
+  let pages = 1;
+  if (winnersUI.group) {
+    const names = [];
+    const seen = new Set();
+    filtered.forEach((w) => { const n = w.advertiser || 'Unknown advertiser'; if (!seen.has(n)) { seen.add(n); names.push(n); } });
+    pages = Math.max(1, Math.ceil(names.length / WIN_PAGE));
+    if (winnersUI.page > pages) winnersUI.page = pages;
+    const slice = new Set(names.slice((winnersUI.page - 1) * WIN_PAGE, winnersUI.page * WIN_PAGE));
+    pageRows = filtered.filter((w) => slice.has(w.advertiser || 'Unknown advertiser'));
+  } else {
+    pages = Math.max(1, Math.ceil(filtered.length / WIN_PAGE));
+    if (winnersUI.page > pages) winnersUI.page = pages;
+    pageRows = filtered.slice((winnersUI.page - 1) * WIN_PAGE, winnersUI.page * WIN_PAGE);
+  }
   const open = winnersUI.open ? winnerById(winnersUI.open) : null;
   const unmatched = state.unmatchedSavedFiles || [];
   const folder = (state.driveFolder && state.driveFolder.url) || '';
+  const activeN = all.filter(winnerIsActive).length;
+  const unanalyzedN = all.filter((w) => !winnerAnalyzed(w, ids)).length;
+  const missingN = all.filter((w) => !w.saved_file_url).length;
+  const opt = (value, label, current) => `<option value="${esc(value)}" ${current === value ? 'selected' : ''}>${esc(label)}</option>`;
   el.innerHTML = `
     <h1>Winners</h1>
-    <p class="lede">Ads found in the Meta Ad Library. Open the saved copy first. Library links can stop working when an ad ends. ${plural(all.length, 'winner')} saved, ${plural(all.filter((w) => w.saved_file_url).length, 'with a saved copy', 'with saved copies')}.</p>
-    ${open ? winnerDetailHTML(open) : ''}
-    <div class="toolbar">
-      <input type="search" id="w-q" placeholder="Search advertiser, copy, Library ID…" value="${esc(winnersUI.q)}" aria-label="Search winners">
-      <select id="w-adv" aria-label="Advertiser"><option value="">All advertisers</option>${advertisers.map((x) => `<option ${winnersUI.advertiser === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
-      <select id="w-off" aria-label="Offer group"><option value="">All offer groups</option>${offers.map((x) => `<option ${winnersUI.offer === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
-      <select id="w-st" aria-label="Status"><option value="">All statuses</option>${statuses.map((x) => `<option ${winnersUI.status === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
-      <select id="w-dt" aria-label="Date"><option value="">All dates</option>${dates.map((x) => `<option ${winnersUI.date === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
-      <select id="w-kw" aria-label="Keyword"><option value="">All keywords</option>${keywords.map((x) => `<option ${winnersUI.keyword === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
-      <select id="w-an" aria-label="Analyzed">
-        <option value="">Analyzed or not</option>
-        <option value="yes" ${winnersUI.analyzed === 'yes' ? 'selected' : ''}>Analyzed</option>
-        <option value="no" ${winnersUI.analyzed === 'no' ? 'selected' : ''}>Not analyzed yet</option>
-      </select>
+    <p class="lede">Ads found in the Meta Ad Library. Open the saved copy first. Library links can stop working when an ad ends.</p>
+    <div class="win-stats">
+      <button class="win-stat" data-wstat="all"><b>${int(all.length)}</b><span>Total winners</span></button>
+      <button class="win-stat" data-wstat="active"><b>${int(activeN)}</b><span>Active</span></button>
+      <button class="win-stat" data-wstat="unanalyzed"><b>${int(unanalyzedN)}</b><span>Not analyzed</span></button>
+      <button class="win-stat" data-wstat="missing"><b>${int(missingN)}</b><span>Missing saved copy</span></button>
     </div>
-    <p class="note">${plural(rows.length, 'winner')} in this view.</p>
-    ${rows.length ? `<div class="win-grid">${rows.map((w) => winnerCardHTML(w, analyzedIds.has(w.id) || !!breakdownFor(w))).join('')}</div>` : `<div class="panel empty"><p class="note" style="margin:0">No winners match those filters.</p></div>`}
+    <div class="win-tools">
+      <div class="toolbar">
+        <input type="search" id="w-q" placeholder="Search advertiser, copy, keywords, Library ID…" value="${esc(winnersUI.q)}" aria-label="Search winners">
+        <select id="w-adv" aria-label="Advertiser"><option value="">All advertisers</option>${advertisers.map((x) => opt(x, x, winnersUI.advertiser)).join('')}</select>
+        <select id="w-off" aria-label="Offer group"><option value="">All offer groups</option>${offers.map((x) => opt(x, x, winnersUI.offer)).join('')}</select>
+        <select id="w-st" aria-label="Status">${opt('', 'Active or inactive', winnersUI.status)}${opt('Active', 'Active', winnersUI.status)}${opt('Inactive', 'Inactive', winnersUI.status)}</select>
+        <select id="w-an" aria-label="Analyzed">${opt('', 'Analyzed or not', winnersUI.analyzed)}${opt('yes', 'Analyzed', winnersUI.analyzed)}${opt('no', 'Not analyzed', winnersUI.analyzed)}</select>
+        <select id="w-saved" aria-label="Saved copy">${opt('', 'Saved copy or not', winnersUI.saved)}${opt('yes', 'Has a saved copy', winnersUI.saved)}${opt('no', 'No saved copy', winnersUI.saved)}</select>
+        <select id="w-fmt" aria-label="Format">${opt('', 'Video or image', winnersUI.format)}${opt('video', 'Video', winnersUI.format)}${opt('image', 'Image', winnersUI.format)}</select>
+        <label class="small">From <input type="date" id="w-from" value="${esc(winnersUI.from)}" aria-label="Started from"></label>
+        <label class="small">To <input type="date" id="w-to" value="${esc(winnersUI.to)}" aria-label="Started to"></label>
+        <select id="w-sort" aria-label="Sort">${opt('newest', 'Newest first', winnersUI.sort)}${opt('longest', 'Longest running', winnersUI.sort)}${opt('az', 'Advertiser A–Z', winnersUI.sort)}</select>
+        <div class="seg" role="group" aria-label="Winner view">
+          <button type="button" data-wview="grid" aria-pressed="${winnersUI.view === 'grid'}">Grid</button>
+          <button type="button" data-wview="list" aria-pressed="${winnersUI.view === 'list'}">List</button>
+        </div>
+        <label class="adtoggle"><input type="checkbox" id="w-group" ${winnersUI.group ? 'checked' : ''}> Group by advertiser</label>
+        <button class="btn" id="w-clear" type="button">Clear filters</button>
+      </div>
+      <p class="win-count">Showing ${int(pageRows.length)} of ${int(filtered.length)}${filtered.length !== all.length ? ' matching' : ''} · ${int(all.length)} total</p>
+    </div>
+    ${winnerResultsHTML(pageRows, ids)}
+    ${winnerPageButtons(winnersUI.page, pages)}
     <section class="unmatched panel">
       <h2>Saved files that are not linked to a winner</h2>
       <p class="note">These Drive files were downloaded with the winners, but they do not match a Library ID in the list above. They stay here so nothing gets lost.${folder ? ` Folder: <a href="${esc(folder)}" target="_blank" rel="noopener">Google Drive</a>.` : ''}</p>
       ${unmatched.length ? `<div class="tbl-wrap"><table class="fit"><thead><tr><th>File</th><th class="col-id">Library ID</th><th class="col-type">Type</th><th class="col-action"></th></tr></thead><tbody>
         ${unmatched.map((f) => `<tr><td class="file-cell" title="${esc(f.file_name)}"><span class="file-name">${esc(shortFileName(f.file_name))}</span></td><td class="col-id">${f.library_id ? esc(f.library_id) : '<span class="muted">none in the filename</span>'}</td><td class="col-type">${esc(f.saved_file_type || f.folder || '')}</td><td class="col-action">${f.saved_file_url ? `<a class="btn" href="${esc(f.saved_file_url)}" target="_blank" rel="noopener">Open file</a>` : ''}</td></tr>`).join('')}
       </tbody></table></div>` : '<p class="note" style="margin:0">Every saved file is linked to a winner.</p>'}
-    </section>`;
-  const bindSel = (id, key) => { const n = $(id); if (n) n.addEventListener('change', () => { winnersUI[key] = n.value; renderWinners(); }); };
-  const q = $('#w-q'); if (q) q.addEventListener('input', () => { winnersUI.q = q.value; const pos = q.selectionStart; renderWinners(); const n = $('#w-q'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } });
-  bindSel('#w-adv', 'advertiser'); bindSel('#w-off', 'offer'); bindSel('#w-st', 'status'); bindSel('#w-dt', 'date'); bindSel('#w-kw', 'keyword'); bindSel('#w-an', 'analyzed');
-  el.querySelectorAll('[data-wopen]').forEach((b) => b.addEventListener('click', () => { winnersUI.open = b.dataset.wopen; renderWinners(); window.scrollTo(0, 0); }));
-  const close = $('#w-close'); if (close) close.addEventListener('click', () => { winnersUI.open = null; renderWinners(); });
+    </section>
+    ${open ? `<div class="win-panel" id="winner-detail"><div class="win-panel-card">${winnerDetailHTML(open)}</div></div>` : ''}`;
+  const rerender = (keepFocus) => {
+    const pos = keepFocus && $('#w-q') ? $('#w-q').selectionStart : null;
+    renderWinners();
+    if (keepFocus) { const n = $('#w-q'); if (n) { n.focus(); if (pos != null) n.setSelectionRange(pos, pos); } }
+  };
+  const bindSel = (id, key) => { const n = $(id); if (n) n.addEventListener('change', () => { winnersUI[key] = n.value; winnersUI.page = 1; rerender(); }); };
+  const q = $('#w-q'); if (q) q.addEventListener('input', () => { winnersUI.q = q.value; winnersUI.page = 1; rerender(true); });
+  bindSel('#w-adv', 'advertiser'); bindSel('#w-off', 'offer'); bindSel('#w-st', 'status'); bindSel('#w-an', 'analyzed');
+  bindSel('#w-saved', 'saved'); bindSel('#w-fmt', 'format'); bindSel('#w-sort', 'sort');
+  const from = $('#w-from'); if (from) from.addEventListener('change', () => { winnersUI.from = from.value; winnersUI.page = 1; rerender(); });
+  const to = $('#w-to'); if (to) to.addEventListener('change', () => { winnersUI.to = to.value; winnersUI.page = 1; rerender(); });
+  el.querySelectorAll('[data-wview]').forEach((b) => b.addEventListener('click', () => { winnersUI.view = b.dataset.wview; rerender(); }));
+  const group = $('#w-group'); if (group) group.addEventListener('change', () => { winnersUI.group = group.checked; winnersUI.page = 1; rerender(); });
+  const clear = $('#w-clear'); if (clear) clear.addEventListener('click', () => { clearWinnerFilters(); rerender(); });
+  el.querySelectorAll('[data-wstat]').forEach((b) => b.addEventListener('click', () => {
+    clearWinnerFilters();
+    if (b.dataset.wstat === 'active') winnersUI.status = 'Active';
+    if (b.dataset.wstat === 'unanalyzed') winnersUI.analyzed = 'no';
+    if (b.dataset.wstat === 'missing') winnersUI.saved = 'no';
+    rerender();
+  }));
+  el.querySelectorAll('[data-wpage]').forEach((b) => b.addEventListener('click', () => {
+    const next = Number(b.dataset.wpage);
+    if (next >= 1 && next <= pages) { winnersUI.page = next; rerender(); window.scrollTo(0, 0); }
+  }));
+  el.querySelectorAll('[data-wgroup]').forEach((d) => d.addEventListener('toggle', () => {
+    winnersUI.collapsed[d.dataset.wgroup] = !d.open;
+    if (d.open && !d.querySelector('.win-card, .win-list')) rerender();
+  }));
+  el.querySelectorAll('[data-wopen]').forEach((b) => b.addEventListener('click', () => { winnersUI.open = b.dataset.wopen; rerender(); }));
+  const close = $('#w-close'); if (close) close.addEventListener('click', () => { winnersUI.open = null; rerender(); });
+  const panel = $('#winner-detail');
+  if (panel) panel.addEventListener('click', (e) => { if (e.target === panel) { winnersUI.open = null; rerender(); } });
   const briefBtn = $('#w-brief');
   if (briefBtn) briefBtn.addEventListener('click', () => startBriefFromWinner(briefBtn.dataset.wbrief));
 }
 function winnerCardHTML(w, analyzed) {
   return `<article class="win-card">
-    <div class="toolbar" style="margin:0;justify-content:space-between"><span class="tag ${/active/i.test(w.status) ? 't-win' : 't-early'}">${esc(w.status || 'Unknown')}</span>${analyzed ? '<span class="tag t-analyzed">Analyzed</span>' : '<span class="tag t-early">Not analyzed</span>'}</div>
+    <div class="toolbar" style="margin:0;justify-content:space-between"><span class="tag ${winnerIsActive(w) ? 't-win' : 't-early'}">${esc(w.status || 'Unknown')}</span>${analyzed ? '<span class="tag t-analyzed">Analyzed</span>' : '<span class="tag t-early">Not analyzed</span>'}</div>
     <h3>${esc(w.advertiser || 'Unknown advertiser')}</h3>
     <div class="small">${esc(w.offer_group)} · ${esc(w.dates)}</div>
     <p class="win-copy">${esc(w.ad_copy)}</p>
@@ -3157,26 +3362,22 @@ function winnerCardHTML(w, analyzed) {
 function winnerDetailHTML(w) {
   const bd = breakdownFor(w);
   const related = briefsFor(w);
-  return `<section class="panel" style="margin-bottom:16px" id="winner-detail">
-    <div class="toolbar" style="justify-content:space-between"><h2 style="margin:0">${esc(w.advertiser)}</h2><button class="btn" id="w-close">Back to the grid</button></div>
+  return `<div>
+    <div class="toolbar" style="justify-content:space-between"><h2 style="margin:0">${esc(w.advertiser)}</h2><button class="btn" id="w-close">Close</button></div>
     <p class="note">${esc(w.offer_group)} · ${esc(w.status)} · ${esc(w.dates)} · Library ID ${esc(w.library_id)}</p>
     <div class="win-actions" style="margin-bottom:12px">${savedCopyBtn(w)}${libraryLink(w)}<button class="btn" id="w-brief" data-wbrief="${esc(w.id)}">Start a brief</button></div>
-    <div class="detail-layout">
-      <div>
-        <h3 class="h3">Ad copy</h3>
-        <p class="copy-full">${esc(w.ad_copy)}</p>
-        <p class="small">Search keywords: ${esc(w.search_keywords) || '—'}</p>
-        ${w.saved_file_name ? `<p class="small">Saved file: ${esc(w.saved_file_name)} (${esc(w.saved_file_type || 'file')})</p>` : ''}
-      </div>
-      <div>
-        <h3 class="h3">Breakdown</h3>
-        ${bd ? `<dl class="entry-fields">
-          ${[['Hook', bd.hook], ['Script structure', bd.script_structure], ['Character', bd.character], ['Format', bd.format], ['Ad-copy structure', bd.ad_copy_structure], ['Why it works', bd.why_it_works]].map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v || '—')}</dd></div>`).join('')}
-        </dl>` : '<p class="note">No breakdown yet. Ideator writes this after studying the saved copy.</p>'}
-        ${related.length ? `<h3 class="h3">Briefs from this winner</h3><ul class="choices">${related.map((b) => `<li><b>${esc(b.title || b.id)}</b> <span class="tag t-${esc(b.status || 'pending')}">${esc(b.status || 'pending')}</span></li>`).join('')}</ul>` : ''}
-      </div>
+    <div>
+      <h3 class="h3">Ad copy</h3>
+      <p class="copy-full">${esc(w.ad_copy)}</p>
+      <p class="small">Search keywords: ${esc(w.search_keywords) || '—'}</p>
+      ${w.saved_file_name ? `<p class="small">Saved file: ${esc(w.saved_file_name)} (${esc(w.saved_file_type || 'file')})</p>` : ''}
+      <h3 class="h3">Breakdown</h3>
+      ${bd ? `<dl class="entry-fields">
+        ${[['Hook', bd.hook], ['Script structure', bd.script_structure], ['Character', bd.character], ['Format', bd.format], ['Ad-copy structure', bd.ad_copy_structure], ['Why it works', bd.why_it_works]].map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v || '—')}</dd></div>`).join('')}
+      </dl>` : '<p class="note">No breakdown yet. Ideator writes this after studying the saved copy.</p>'}
+      ${related.length ? `<h3 class="h3">Briefs from this winner</h3><ul class="choices">${related.map((b) => `<li><b>${esc(b.title || b.id)}</b> <span class="tag t-${esc(b.status || 'pending')}">${esc(b.status || 'pending')}</span></li>`).join('')}</ul>` : ''}
     </div>
-  </section>`;
+  </div>`;
 }
 function startBriefFromWinner(id) {
   const w = winnerById(id);
