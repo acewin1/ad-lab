@@ -277,6 +277,11 @@ svg.trend .v{fill:var(--ink);font-weight:600}
 .variant-list input{flex:1}
 .unmatched{margin-top:20px}
 .copy-full{white-space:pre-wrap;font-size:14px;line-height:1.5}
+.save-status{font-size:12px;line-height:1.35;color:var(--ink-2)}
+.save-status.ok{color:var(--win)}
+.save-status.warn{color:var(--watch)}
+.save-status.bad{color:var(--kill)}
+.key-mask{font-variant-numeric:tabular-nums;letter-spacing:.04em}
 
 @media (max-width:760px){
   .app{grid-template-columns:1fr}
@@ -325,7 +330,7 @@ svg.trend .v{fill:var(--ink);font-weight:600}
       <button data-view="spend">Spend <span class="count" id="c-spend"></span></button>
       <button data-view="data">Import &amp; data</button>
     </nav>
-    <div class="side-foot" id="saved-note">Everything is saved in this browser.</div>
+    <div class="side-foot" id="saved-note">Only saved on this device: add your GitHub key to save everywhere</div>
   </aside>
   <main id="view" tabindex="-1"></main>
 </div>
@@ -422,13 +427,15 @@ function load() {
 let state = load();
 const canSave = (() => { try { localStorage.setItem(STORE + '.t', '1'); localStorage.removeItem(STORE + '.t'); return true; } catch (e) { return false; } })();
 let warnedSave = false;
-function save() {
+function save(message, opts = {}) {
   if (!canSave) {
     if (!warnedSave) { warnedSave = true; toast('This preview can’t save. Download index.html and open it in your browser to keep your data.'); }
     return;
   }
   try { localStorage.setItem(STORE, JSON.stringify(state)); }
-  catch (e) { toast('Couldn’t save — your browser storage is full. Download a backup from Import & data.'); }
+  catch (e) { toast('Couldn’t save — your browser storage is full. Download a backup from Import & data.'); return; }
+  if (opts.remote === false) { updateSaveStatus(); return; }
+  scheduleGithubSave(message || 'Ad Lab: saved changes');
 }
 
 /* ============ Helpers ============ */
@@ -1362,7 +1369,7 @@ function bindAdForm() {
     if (existing) state.ads = state.ads.map((x) => (x.id === existing.id ? rec : x)); else state.ads.push(rec);
     assignCreativeIds();
     adForm.open = false; adForm.id = null; adForm.from = null; adsFilter.open = rec.id;
-    save(); toast(existing ? 'Ad updated.' : 'Ad saved.'); render();
+    save(existing ? 'Ad Lab: edited ad ' + rec.id : 'Ad Lab: added ad ' + rec.id); toast(existing ? 'Ad updated.' : 'Ad saved.'); render();
   };
   $('#af-save').addEventListener('click', saveAd);
   $('#ad-form').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); saveAd(); } });
@@ -2341,7 +2348,7 @@ function bindSpend() {
         state.recurring = [...(state.recurring || []), rule];
         applyRecurringCatchUp({ silent: true });
       }
-      spendForm.open = false; spendForm.id = null; save();
+      spendForm.open = false; spendForm.id = null; save(existing ? 'Ad Lab: edited spend ' + rec.id : 'Ad Lab: added spend ' + rec.id);
       toast(existing ? 'Charge updated.' : (futureOnly ? 'Recurring charge saved. It will be added on the start date.' : 'Charge saved.'));
       render();
     };
@@ -2396,8 +2403,30 @@ function renderData() {
     <h1>Import &amp; data</h1>
     <p class="lede">Bring in any sheet with the same kind of layout. The app reads the header row to work out whether a file is your creative log or your spend log and which column is which, so the column order doesn’t matter.</p>
     <section class="panel" style="margin-bottom:16px">
+      <h2>Save to GitHub</h2>
+      <p class="note" id="save-status-panel">${esc(saveStatusText())}</p>
+      ${isPreviewMode() ? '<p class="note">Preview mode: this demo does not write to the live site. If you add a key here, saves go to the test branch only.</p>' : '<p class="note">Paste a GitHub key once. After that, every change is saved to the shared <code>data.json</code> file so your other devices and the helpers see it too. The key stays in this browser only.</p>'}
+      <p class="note">Current key: <span class="key-mask" id="gh-key-mask">${esc(maskedGithubToken())}</span></p>
+      <div class="toolbar">
+        <input type="password" id="gh-key" placeholder="Paste the GitHub key" autocomplete="off" aria-label="GitHub key" style="flex:2 1 260px">
+        <button class="btn primary" id="gh-key-save">Save key on this device</button>
+        <button class="btn" id="gh-key-forget">Forget key on this device</button>
+      </div>
+      <details class="more">
+        <summary>How to create the key</summary>
+        <ol class="steps">
+          <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a>. This is the fine-grained token page.</li>
+          <li>Name it <b>Ad Lab save</b>.</li>
+          <li>Set the expiration to a date you are comfortable with.</li>
+          <li>Under Repository access, choose <b>Only select repositories</b>, then pick <b>acewin1/ad-lab</b>.</li>
+          <li>Under Permissions, set <b>Contents</b> to <b>Read and write</b>.</li>
+          <li>Click <b>Generate token</b>, copy the key, paste it above, and tap Save key on this device.</li>
+        </ol>
+      </details>
+    </section>
+    <section class="panel" style="margin-bottom:16px">
       <h2>Shared GitHub data</h2>
-      <p class="note">This page loads <code>data.json</code> from the repository when you open it, then merges new and updated records into what’s already saved in this browser. Local-only items stay. Use the button after someone commits a fresh file.</p>
+      <p class="note">When you open Ad Lab, it pulls the newest <code>data.json</code> from GitHub. Use this button if you want to refresh again. This is separate from saving your own edits.</p>
       <div class="toolbar">
         <button class="btn" id="gh-sync">Sync from GitHub</button>
         <span class="sync-status" id="gh-sync-status">${esc(githubSyncStatusText())}</span>
@@ -2439,7 +2468,7 @@ function renderData() {
 
     <section class="panel" style="margin-top:16px">
       <h2>Your data</h2>
-      <p class="note">${plural(state.ads.length, 'ad')}, ${plural(state.spend.length, 'charge')}, ${plural(state.bans.length, 'ban log entry', 'ban log entries')}, ${plural(state.journal.length, 'journal entry', 'journal entries')}, ${plural((state.creatives || []).length, 'creative')} in your library, ${plural((state.winners || []).length, 'winner')}, ${plural((state.briefs || []).length, 'brief')} and ${plural((state.creativeAssets || []).length, 'finished creative')}, saved in this browser only. Download a backup to move it to another computer or keep it safe. Approve and Reject on Briefs save here the same way.</p>
+      <p class="note">${plural(state.ads.length, 'ad')}, ${plural(state.spend.length, 'charge')}, ${plural(state.bans.length, 'ban log entry', 'ban log entries')}, ${plural(state.journal.length, 'journal entry', 'journal entries')}, ${plural((state.creatives || []).length, 'creative')} in your library, ${plural((state.winners || []).length, 'winner')}, ${plural((state.briefs || []).length, 'brief')} and ${plural((state.creativeAssets || []).length, 'finished creative')}. Download a backup any time. With a GitHub key, changes also save to the shared file.</p>
       <div class="toolbar">
         <button class="btn" id="bk">Download backup</button>
         <button class="btn" id="rs">Restore backup</button>
@@ -2453,6 +2482,23 @@ function renderData() {
   el.querySelectorAll('[data-rule]').forEach((inp) => inp.addEventListener('change', () => {
     const v = Number(inp.value); if (Number.isFinite(v) && v >= 0) { state.rules[inp.dataset.rule] = v; save(); toast('Rules saved.'); }
   }));
+  const keySave = $('#gh-key-save');
+  if (keySave) keySave.addEventListener('click', () => {
+    const input = $('#gh-key');
+    const value = input ? input.value.trim() : '';
+    if (!value) { toast('Paste the GitHub key first.'); return; }
+    setGithubToken(value);
+    if (input) input.value = '';
+    toast('Key saved on this device.');
+    flushGithubSave();
+    renderData();
+  });
+  const keyForget = $('#gh-key-forget');
+  if (keyForget) keyForget.addEventListener('click', () => {
+    setGithubToken('');
+    toast('Key forgotten on this device.');
+    renderData();
+  });
   $('#bk').addEventListener('click', () => download(`ad-lab-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(state), 'application/json'));
   $('#rs').addEventListener('click', () => $('#rs-file').click());
   $('#rs-file').addEventListener('change', async (e) => {
@@ -2466,6 +2512,216 @@ function renderData() {
   const gh = $('#gh-sync');
   if (gh) gh.addEventListener('click', () => syncFromGitHub({ silent: false }));
 }
+
+/* ============ Save to GitHub ============ */
+const GH_TOKEN_KEY = STORE + '.githubToken';
+const GH_QUEUE_KEY = STORE + '.githubSaveQueue';
+const GH_REPO = 'acewin1/ad-lab';
+const GH_PREVIEW_BRANCH = 'cursor/ad-pipeline-tabs-d44a';
+let githubSaveTimer = null;
+let githubSaving = false;
+let githubSaveMessage = 'Ad Lab: saved changes';
+let githubSaveState = { kind: 'device', text: '' };
+function isPreviewMode() {
+  const host = String(location.hostname || '');
+  if (host === 'acewin1.github.io') return false;
+  return true;
+}
+function githubWriteBranch() { return isPreviewMode() ? GH_PREVIEW_BRANCH : 'main'; }
+function getGithubToken() {
+  try { return localStorage.getItem(GH_TOKEN_KEY) || ''; } catch (e) { return ''; }
+}
+function setGithubToken(value) {
+  try {
+    if (value) localStorage.setItem(GH_TOKEN_KEY, value);
+    else localStorage.removeItem(GH_TOKEN_KEY);
+  } catch (e) {}
+  updateSaveStatus();
+}
+function maskedGithubToken() {
+  const t = getGithubToken();
+  if (!t) return 'No key on this device';
+  return '••••' + t.slice(-4);
+}
+function saveStatusText() {
+  if (githubSaveState.text) return githubSaveState.text;
+  if (isPreviewMode() && !getGithubToken()) return 'Preview mode: this demo does not write to the live site. Only saved on this device: add your GitHub key to save everywhere';
+  if (!getGithubToken()) return 'Only saved on this device: add your GitHub key to save everywhere';
+  return 'Saved everywhere ✓';
+}
+function updateSaveStatus() {
+  const text = saveStatusText();
+  const kind = githubSaveState.kind || (!getGithubToken() ? 'warn' : 'ok');
+  const note = $('#saved-note');
+  if (note && canSave) {
+    note.textContent = text;
+    note.className = 'side-foot save-status ' + kind;
+  }
+  const panel = $('#save-status-panel');
+  if (panel) panel.textContent = text;
+}
+function setSaveStatus(kind, text) {
+  githubSaveState = { kind, text };
+  updateSaveStatus();
+}
+function readSaveQueue() {
+  try { return JSON.parse(localStorage.getItem(GH_QUEUE_KEY) || 'null'); } catch (e) { return null; }
+}
+function writeSaveQueue(item) {
+  try {
+    if (item) localStorage.setItem(GH_QUEUE_KEY, JSON.stringify(item));
+    else localStorage.removeItem(GH_QUEUE_KEY);
+  } catch (e) {}
+}
+function scheduleGithubSave(message) {
+  githubSaveMessage = message || githubSaveMessage || 'Ad Lab: saved changes';
+  writeSaveQueue({ message: githubSaveMessage, at: Date.now() });
+  if (!getGithubToken()) {
+    setSaveStatus('warn', isPreviewMode()
+      ? 'Preview mode: this demo does not write to the live site. Only saved on this device: add your GitHub key to save everywhere'
+      : 'Only saved on this device: add your GitHub key to save everywhere');
+    return;
+  }
+  setSaveStatus('warn', 'Saving…');
+  clearTimeout(githubSaveTimer);
+  githubSaveTimer = setTimeout(() => { flushGithubSave(); }, 1200);
+}
+function githubHeaders(token) {
+  const h = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+  if (token) h.Authorization = 'Bearer ' + token;
+  return h;
+}
+function friendlyGithubError(status, body) {
+  if (status === 401) return 'GitHub rejected the key. Create a new key and paste it again.';
+  if (status === 403) return 'This key cannot write to the repo. Set Contents to Read and write.';
+  if (status === 404) return 'Couldn’t find the Ad Lab file on GitHub.';
+  if (status === 409) return 'GitHub had a newer copy. Trying again.';
+  if (!status) return 'No internet connection.';
+  const msg = body && (body.message || body.error);
+  return msg ? String(msg) : ('GitHub returned ' + status);
+}
+function bytesToBase64(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+function decodeGithubContent(payload) {
+  const raw = String(payload.content || '').replace(/\n/g, '');
+  const bin = atob(raw);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+async function fetchLatestDataJson() {
+  const branch = githubWriteBranch();
+  const token = getGithubToken();
+  const headers = githubHeaders(token);
+  try {
+    const refRes = await fetch(`https://api.github.com/repos/${GH_REPO}/git/ref/heads/${encodeURIComponent(branch)}?t=${Date.now()}`, { headers, cache: 'no-store' });
+    if (refRes.ok) {
+      const ref = await refRes.json();
+      const sha = ref && ref.object && ref.object.sha;
+      if (sha) {
+        const raw = await fetch(`https://raw.githubusercontent.com/${GH_REPO}/${sha}/data.json?t=${Date.now()}`, { cache: 'no-store' });
+        if (raw.ok) return JSON.parse(await raw.text());
+      }
+    }
+  } catch (e) {}
+  const fallback = await fetch(`./data.json?t=${Date.now()}`, { cache: 'no-store' });
+  if (!fallback.ok) throw new Error('load failed');
+  return JSON.parse(await fallback.text());
+}
+function mergeCollectionForSave(remote, local, kind) {
+  const base = Array.isArray(remote) ? remote.slice() : [];
+  if (!Array.isArray(local)) return base;
+  const index = new Map();
+  base.forEach((item, i) => index.set(collectionKey(kind, item), i));
+  local.forEach((item) => {
+    if (item == null) return;
+    const key = collectionKey(kind, item);
+    if (!key) return;
+    if (index.has(key)) base[index.get(key)] = item;
+    else { index.set(key, base.length); base.push(item); }
+  });
+  return base;
+}
+function mergeDataForSave(remote, local) {
+  const out = { ...(remote && typeof remote === 'object' ? remote : {}) };
+  ['ads', 'spend', 'bans', 'journal', 'creatives', 'imports', 'recurring', 'recurringSkips', 'winners', 'breakdowns', 'playbook', 'briefs', 'creativeAssets', 'unmatchedSavedFiles', 'syncsArchived'].forEach((kind) => {
+    out[kind] = mergeCollectionForSave(remote && remote[kind], local && local[kind], kind === 'syncsArchived' ? 'syncs' : kind);
+  });
+  out.syncs = [];
+  if (local && local.names) out.names = mergeNames(remote && remote.names, local.names);
+  if (local && Array.isArray(local.ignored)) out.ignored = [...new Set([...(remote && remote.ignored || []), ...local.ignored])];
+  if (local && local.rules) out.rules = { ...(remote && remote.rules || {}), ...local.rules };
+  if (local && local.driveFolder) out.driveFolder = { ...(remote && remote.driveFolder || {}), ...local.driveFolder };
+  return out;
+}
+async function fetchDataFile(branch, token) {
+  const res = await fetch(`https://api.github.com/repos/${GH_REPO}/contents/data.json?ref=${encodeURIComponent(branch)}&t=${Date.now()}`, { headers: githubHeaders(token), cache: 'no-store' });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) { const err = new Error(friendlyGithubError(res.status, body)); err.status = res.status; throw err; }
+  return { sha: body.sha, data: JSON.parse(decodeGithubContent(body)) };
+}
+async function putDataFile(branch, token, sha, data, message) {
+  const res = await fetch(`https://api.github.com/repos/${GH_REPO}/contents/data.json`, {
+    method: 'PUT',
+    headers: { ...githubHeaders(token), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message, content: bytesToBase64(JSON.stringify(data)), sha, branch }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) { const err = new Error(friendlyGithubError(res.status, body)); err.status = res.status; throw err; }
+  return body;
+}
+async function saveToGithubOnce(message) {
+  const token = getGithubToken();
+  if (!token) throw Object.assign(new Error('Add your GitHub key to save everywhere'), { status: 0 });
+  const branch = githubWriteBranch();
+  if (!isPreviewMode() && branch !== 'main') throw new Error('Refusing to write outside the live branch.');
+  if (isPreviewMode() && branch === 'main') throw new Error('Preview mode will not write to the live site.');
+  let lastErr = null;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      const file = await fetchDataFile(branch, token);
+      const merged = mergeDataForSave(file.data, state);
+      await putDataFile(branch, token, file.sha, merged, message || 'Ad Lab: saved changes');
+      state = archiveSheetSyncs(normalizePipeline(normalizeRecurringState(normalizePlatforms({ ...blank(), ...merged, rules: { ...DEFAULT_RULES, ...(merged.rules || {}) } }))));
+      try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) {}
+      return merged;
+    } catch (e) {
+      lastErr = e;
+      if (e && e.status === 409) continue;
+      throw e;
+    }
+  }
+  throw lastErr || new Error('GitHub had a newer copy. Trying again.');
+}
+async function flushGithubSave() {
+  const queued = readSaveQueue();
+  if (!queued) { updateSaveStatus(); return; }
+  if (!getGithubToken()) {
+    setSaveStatus('warn', isPreviewMode()
+      ? 'Preview mode: this demo does not write to the live site. Only saved on this device: add your GitHub key to save everywhere'
+      : 'Only saved on this device: add your GitHub key to save everywhere');
+    return;
+  }
+  if (githubSaving) return;
+  githubSaving = true;
+  setSaveStatus('warn', isPreviewMode() ? 'Saving to the test branch…' : 'Saving…');
+  try {
+    await saveToGithubOnce(queued.message || githubSaveMessage);
+    writeSaveQueue(null);
+    setSaveStatus('ok', isPreviewMode() ? 'Saved to the test branch ✓' : 'Saved everywhere ✓');
+  } catch (e) {
+    writeSaveQueue(queued);
+    setSaveStatus('bad', 'Couldn’t save: ' + (e && e.message ? e.message : 'try again in a moment'));
+  } finally {
+    githubSaving = false;
+  }
+}
+window.addEventListener('online', () => flushGithubSave());
+setInterval(() => { if (readSaveQueue()) flushGithubSave(); }, 20000);
 
 /* ============ Shared data.json ============ */
 const GITHUB_SYNC_KEY = STORE + '.github';
@@ -2629,14 +2885,13 @@ async function syncFromGitHub(opts = {}) {
   const btn = $('#gh-sync');
   if (btn) { btn.disabled = true; btn.textContent = 'Syncing…'; }
   try {
-    const res = await fetch(`./data.json?t=${Date.now()}`, { cache: 'no-store' });
-    if (!res.ok) {
+    let data;
+    try { data = await fetchLatestDataJson(); }
+    catch (e) {
       if (!silent) { updateGithubSyncStatus(); toast('Couldn’t load data.json from GitHub.'); }
       return false;
     }
-    let data;
-    try { data = JSON.parse(await res.text()); }
-    catch (e) {
+    if (!data) {
       if (!silent) toast('data.json isn’t valid JSON.');
       return false;
     }
@@ -2646,7 +2901,7 @@ async function syncFromGitHub(opts = {}) {
     }
     applyGithubData(data);
     applyRecurringCatchUp({ silent: true });
-    save();
+    save('', { remote: false });
     setGithubSyncMeta({ at: new Date().toISOString(), ok: true });
     render();
     if (!silent) toast('Synced from GitHub.');
@@ -2959,7 +3214,7 @@ function decideBrief(id, status) {
     b.status = status;
     b.decided_at = new Date().toISOString();
   }
-  save();
+  save(status === 'approved' ? 'Ad Lab: approved brief ' + id : status === 'rejected' ? 'Ad Lab: rejected brief ' + id : 'Ad Lab: updated brief ' + id);
   toast(status === 'approved' ? 'Brief approved. Static Image can make the creative next.' : status === 'rejected' ? 'Brief rejected.' : 'Note saved.');
   render();
 }
@@ -3227,15 +3482,17 @@ normalizePipeline(state);
 archiveSheetSyncs(state);
 applyRecurringCatchUp({ silent: true });
 if ((state.creatives || []).length) syncCreativeAds();
-if (state.ads.length && assignCreativeIds() || (state.creatives || []).length) save();
+if (state.ads.length && assignCreativeIds() || (state.creatives || []).length) save('', { remote: false });
 if (!canSave) $('#saved-note').textContent = 'This preview can’t save. Download the file and open it in your browser to keep your data.';
+else updateSaveStatus();
 render();
 (async () => {
   await syncFromGitHub({ silent: true });
   archiveSheetSyncs(state);
   applyRecurringCatchUp({ silent: true });
-  save();
+  save('', { remote: false });
   render();
+  flushGithubSave();
 })();
 </script>
 </body>

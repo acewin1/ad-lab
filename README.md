@@ -4,7 +4,7 @@ Ad Lab is a static spend and creative tracker, and the home for the Meta ad pipe
 
 Live site: https://acewin1.github.io/ad-lab/
 
-Edits in the browser (including Brief Approve / Reject) save to this browser only, the same way Ads and Spend already save. The shared file is `data.json` in the repo. Assistants and Hermes agents read and write that file. Nothing in this app launches ads or spends money.
+Edits save in this browser first. After the owner adds a GitHub key in Import & data, Ad Lab also commits `data.json` so other devices and the Hermes agents see the same records. The key stays in that browser only. Nothing in this app launches ads or spends money.
 
 ## Recurring spend
 
