@@ -34,33 +34,37 @@ Occurrence id format: `r-{ruleId}-{YYYY-MM-DD}`.
 
 TikTok entries stay as they are. A Meta launch is an `ads` row with `platform` set to `Meta` and these fields:
 
-- `ad_account`, `facebook_page`
-- `campaign_name`, `adset_name`, `ad_name`
-- `objective`, `daily_budget`
+- `ad_name` — required. This is the Glitchy matching key.
+- `adset_name` when you know it
 - `format`, `media_url`
 - `primary_texts` (array), `headlines` (array)
 - `description`, `cta`, `destination_url`, `display_link`, `placements`
 - `launch_date` (`YYYY-MM-DD`) and `date` (short `M/D` is fine)
 - `status`
 - `brief_id` and `creative_asset_id` when you know them
-- `campaign` copied from `campaign_name`
+- `campaign` copied from `ad_name`
 - `hook` copied from the first primary text
+
+Do **not** send these fields:
+
+- `ad_account`
+- `facebook_page`
+- `campaign_name`
+- `objective`
+- `daily_budget`
+
+If an older row already has those values, leave them in place. Do not wipe them.
 
 Example:
 
 ```json
 {
-  "id": "m-gs-haul-receipt-jan-v1",
+  "id": "m-haul-receipt-v1",
   "platform": "Meta",
   "date": "1/1",
   "launch_date": "2027-01-01",
-  "ad_account": "Main Meta",
-  "facebook_page": "Daily Grocery Finds",
-  "campaign_name": "GS-haul-receipt-jan",
   "adset_name": "US 25-54",
   "ad_name": "haul-receipt-v1",
-  "objective": "Traffic",
-  "daily_budget": 20,
   "format": "image",
   "media_url": "https://drive.google.com/file/d/FILE_ID/view",
   "primary_texts": ["Your grocery total does not have to stay this high."],
@@ -73,7 +77,7 @@ Example:
   "status": "Live",
   "brief_id": "br-example-1",
   "creative_asset_id": "ca-example-1",
-  "campaign": "GS-haul-receipt-jan",
+  "campaign": "haul-receipt-v1",
   "hook": "Your grocery total does not have to stay this high.",
   "source": "Housekeeper"
 }
@@ -83,8 +87,8 @@ Example:
 
 1. Read the latest `data.json`.
 2. For spend, apply the four coverage checks above.
-3. For a Meta ad, look for the same `id`, or the same `campaign_name` + `ad_name`. If it exists, update that row. Do not add a second launch.
-4. Keep `campaign_name` filled. Phase 2 will match Glitchy results by campaign name.
+3. For a Meta ad, look for the same `id`, or the same `ad_name`. If it exists, update that row. Do not add a second launch.
+4. Keep `ad_name` filled. Phase 2 will match Glitchy results by ad name.
 5. Write the file back with every old record still present.
 
 ## Never
@@ -93,3 +97,4 @@ Example:
 - Launch an ad or spend money
 - Put secrets in the repo
 - Approve a brief
+- Send ad account, Facebook Page, campaign name, objective, or daily budget

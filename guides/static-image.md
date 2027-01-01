@@ -33,12 +33,12 @@ Do not write to the old `creatives` collection. That library is for TikTok. Fini
   "model": "static image",
   "cost": 4.5,
   "producing_agent": "Static Image",
-  "campaign_name": "GS-haul-receipt-jan",
+  "ad_name": "haul-receipt-v1",
   "created_at": "2027-01-01T00:00:00.000Z"
 }
 ```
 
-Fill `campaign_name`. Phase 2 will match Glitchy results by that name.
+Fill `ad_name` with the same name Housekeeper will use on the launched ad. Phase 2 will match Glitchy results by ad name.
 
 ## Check before adding
 

@@ -35,11 +35,13 @@ body{
 }
 button,input,select{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-.app{display:grid;grid-template-columns:212px 1fr;min-height:100vh}
-.side{position:sticky;top:0;height:100vh;padding:24px 16px;border-right:1px solid var(--line);background:var(--paper);display:flex;flex-direction:column;gap:24px}
+.app{display:grid;grid-template-columns:228px 1fr;min-height:100vh}
+.side{position:sticky;top:0;height:100vh;padding:24px 16px;border-right:1px solid var(--line);background:var(--paper);display:flex;flex-direction:column;gap:18px;overflow:auto}
 .brand{font-stretch:62%;font-weight:800;font-size:30px;letter-spacing:-.01em;line-height:1;padding:0 8px}
 .brand small{display:block;font-stretch:100%;font-weight:400;font-size:12px;color:var(--ink-2);letter-spacing:0;margin-top:6px}
 .nav{display:flex;flex-direction:column;gap:2px}
+.nav-lab{font-size:11px;color:var(--ink-3);letter-spacing:.04em;text-transform:uppercase;padding:12px 10px 4px}
+.nav-lab:first-child{padding-top:0}
 .nav button{all:unset;cursor:pointer;padding:8px 10px;border-radius:var(--radius-sm);color:var(--ink-2);display:flex;justify-content:space-between;align-items:center}
 .nav button:hover{color:var(--ink);background:var(--line-2)}
 .nav button[aria-current=page]{color:var(--ink);background:var(--panel);box-shadow:inset 3px 0 0 var(--blue);font-weight:600}
@@ -58,7 +60,7 @@ button,input,select{font:inherit;color:inherit}
 .choice-row{display:flex;flex-direction:column;gap:8px;margin-top:8px}
 .choice-row label{display:flex;align-items:flex-start;gap:8px;font-size:14px;color:var(--ink);cursor:pointer}
 .choice-row input{margin-top:3px;accent-color:var(--blue)}
-main{padding:32px clamp(16px,4vw,48px) 64px;min-width:0;max-width:1280px}
+main{padding:32px clamp(16px,4vw,48px) 64px;min-width:0;max-width:1280px;overflow-x:hidden}
 h1{font-stretch:75%;font-weight:700;font-size:34px;line-height:1.05;margin:0 0 6px;letter-spacing:-.01em}
 .lede{color:var(--ink-2);margin:0 0 28px;max-width:68ch}
 h2{font-size:17px;font-weight:650;margin:0 0 4px}
@@ -126,8 +128,10 @@ tr.detail td{background:var(--paper);padding:14px 16px}
 .t-kill{background:var(--kill-soft);color:var(--kill)} .t-early{background:var(--early-soft);color:var(--early)}
 
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
-.toolbar input[type=search]{flex:1 1 220px}
-input[type=search],input[type=text],input[type=url],input[type=number],select{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-sm);padding:8px 10px;min-width:0}
+.toolbar input[type=search]{flex:1 1 220px;max-width:100%}
+.toolbar select{max-width:100%}
+input[type=search],input[type=text],input[type=url],input[type=number],select{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-sm);padding:8px 10px;min-width:0;max-width:100%;width:100%}
+.toolbar input[type=search],.toolbar select,.toolbar input[type=url],.toolbar input[type=text]{width:auto}
 .btn{cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:var(--radius-sm);padding:8px 14px;font-weight:550}
 .btn:hover{border-color:var(--ink-3)}
 .btn.primary{background:var(--ink);color:var(--paper);border-color:var(--ink)}
@@ -149,7 +153,14 @@ input[type=search],input[type=text],input[type=url],input[type=number],select{ba
 .log{list-style:none;margin:12px 0 0;padding:0;font-size:13px}
 .log li{padding:8px 0;border-top:1px solid var(--line-2);display:flex;justify-content:space-between;gap:12px}
 .log li .ok{color:var(--win)} .log li .err{color:var(--kill)}
-.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:12px}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11.5rem),1fr));gap:12px}
+.rules > *, .field, .adform, .panel, .toolbar{min-width:0}
+.help{display:block;font-size:12px;color:var(--ink-3);margin-top:3px;font-weight:400}
+.more{border:1px solid var(--line);border-radius:var(--radius-sm);padding:10px 12px 12px;background:var(--paper);margin-top:12px}
+.more summary{cursor:pointer;font-weight:650;color:var(--ink)}
+.more[open] summary{margin-bottom:10px}
+.page-head{display:flex;flex-wrap:wrap;gap:12px 16px;justify-content:space-between;align-items:flex-end;margin-bottom:20px}
+.page-head .lede{margin-bottom:0}
 .rules label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--ink-2)}
 .empty{text-align:center;padding:48px 20px;color:var(--ink-2)}
 textarea{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-sm);padding:8px 10px;resize:vertical;width:100%}
@@ -275,6 +286,7 @@ svg.trend .v{fill:var(--ink);font-weight:600}
   .platform-wrap{padding:0;flex:0 0 auto}
   .platform-seg button{padding:6px 8px;font-size:12px}
   .nav{flex-direction:row}
+  .nav-lab{display:none}
   .nav button[aria-current=page]{box-shadow:inset 0 -2px 0 var(--blue)}
   main{padding-top:20px}
   h1{font-size:28px}
@@ -296,15 +308,18 @@ svg.trend .v{fill:var(--ink);font-weight:600}
       </div>
     </div>
     <nav class="nav" aria-label="Sections">
+      <span class="nav-lab">See results</span>
       <button data-view="summary">Summary</button>
       <button data-view="overview">Overview</button>
       <button data-view="ads">Ads <span class="count" id="c-ads"></span></button>
+      <button data-view="keywords">Keywords</button>
+      <button data-view="patterns">Patterns</button>
+      <span class="nav-lab">Make new ads</span>
       <button data-view="winners">Winners <span class="count" id="c-winners"></span></button>
       <button data-view="playbook">Playbook <span class="count" id="c-playbook"></span></button>
       <button data-view="briefs">Briefs <span class="count" id="c-briefs"></span></button>
       <button data-view="assets">Creatives <span class="count" id="c-assets"></span></button>
-      <button data-view="keywords">Keywords</button>
-      <button data-view="patterns">Patterns</button>
+      <span class="nav-lab">Logs and files</span>
       <button data-view="journal">Journal <span class="count" id="c-journal"></span></button>
       <button data-view="bans">Ban log <span class="count" id="c-bans"></span></button>
       <button data-view="spend">Spend <span class="count" id="c-spend"></span></button>
@@ -1269,40 +1284,45 @@ function adFormHTML() {
   const title = editing ? 'Edit ad' : isRerun ? 'Run again' : adForm.from && adForm.from.parent ? 'New variation' : 'Log an ad';
   return `<section class="panel adform" id="ad-form">
     <div class="toolbar" style="justify-content:space-between;margin-bottom:4px"><h2 style="margin:0">${title}</h2><button class="btn" id="af-cancel">Cancel</button></div>
-    <p class="note">${editing ? 'Update the results as they come in. Only the hook or the link is required.' : isRerun ? `Same creative (${esc(a.creative_id)}), new launch. Pick the campaign type for this run and fill in results later.` : adForm.from && adForm.from.parent ? 'Copied from the parent ad — change what’s different and tick what changed.' : 'TikTok ads keep the same form as before. Switch Platform to Meta to log a Facebook / Instagram ad.'}</p>
+    <p class="note">${editing ? 'Update the results as they come in. Only the hook or the link is required.' : isRerun ? `Same creative (${esc(a.creative_id)}), new launch. Pick the campaign type for this run and fill in results later.` : adForm.from && adForm.from.parent ? 'Copied from the parent ad — change what’s different and tick what changed.' : 'Pick TikTok or Meta first. Logging an ad here does not launch it or spend money.'}</p>
     <div class="rules" style="margin-bottom:10px">
-      <label>Platform${platformSelect('af-platform', formPlatform(editing || (adForm.from && adForm.from.platform ? adForm.from : null)))}</label>
+      <label>Platform${platformSelect('af-platform', formPlatform(editing || (adForm.from && adForm.from.platform ? adForm.from : null)))}<span class="help">TikTok keeps the same form as before.</span></label>
       <label>Date launched<input type="date" id="af-date" value="${esc(isoFrom(a.date) || todayISO())}"></label>
     </div>
     <div class="tiktok-only" id="af-tiktok-fields">
     <h3 class="h3">The creative</h3>
     <div class="stack" style="gap:10px">
-      <label class="field" style="max-width:16rem">Creative ID<input type="text" id="af-creative_id" value="${v('creative_id')}" placeholder="Assigned automatically" autocomplete="off"></label>
-      <label class="field">Hook text<textarea id="af-hook" rows="2" placeholder="The words on screen in the first seconds">${v('hook')}</textarea></label>
+      <label class="field">Hook text<textarea id="af-hook" rows="2" placeholder="The words on screen in the first seconds">${v('hook')}</textarea><span class="help">This is the main line people see first.</span></label>
+      <label class="field">Ad / Spark link<input type="url" id="af-ad" value="${v('ad')}" placeholder="https://www.tiktok.com/@…/video/…"></label>
       <div class="rules">
-        <label>Hook style<input type="text" id="af-hook_style" list="dl-hs" value="${v('hook_style')}" autocomplete="off"></label>
         <label>Format<input type="text" id="af-format" list="dl-fmt" value="${v('format')}" autocomplete="off"></label>
         <label>Offer<input type="text" id="af-offer" list="dl-offer" value="${v('offer')}" autocomplete="off"></label>
-        <label>Offer type<input type="text" id="af-offer_type" list="dl-ot" value="${v('offer_type')}" autocomplete="off"></label>
       </div>
-      <label class="field">Ad / Spark link<input type="url" id="af-ad" value="${v('ad')}" placeholder="https://www.tiktok.com/@…/video/…"></label>
-      <label class="field">Parent creative (blank if original)<input type="text" id="af-parent" list="dl-parent" value="${v('parent')}" placeholder="Pick the ad this is a variation of" autocomplete="off"></label>
-      <fieldset class="checks"><legend>What changed from the parent</legend>${CHANGE_OPTS.map((c) => `<label><input type="checkbox" name="af-changed" value="${esc(c)}" ${changed.has(c) ? 'checked' : ''}>${esc(c)}</label>`).join('')}</fieldset>
-      <label class="field">Visual (person, hair, outfit, setting)<textarea id="af-visual" rows="2">${v('visual')}</textarea></label>
-      <div class="rules">
-        <label>Sound<input type="text" id="af-sound" value="${v('sound')}"></label>
-        <label>Caption<input type="text" id="af-caption" value="${v('caption')}"></label>
-      </div>
-    </div>
-    <h3 class="h3">Launch</h3>
-    <div class="rules">
-      <label>Campaign style / bid<input type="text" id="af-campaign" list="dl-camp" value="${v('campaign')}" autocomplete="off"></label>
-      <label>Account / BC<input type="text" id="af-account" list="dl-acc" value="${v('account')}" autocomplete="off"></label>
-      <label>Launch hour (0–23)<input type="number" id="af-launch_hour" min="0" max="23" step="1" value="${v('launch_hour')}"></label>
+      <details class="more">
+        <summary>More details</summary>
+        <div class="stack" style="gap:10px">
+          <label class="field" style="max-width:16rem">Creative ID<input type="text" id="af-creative_id" value="${v('creative_id')}" placeholder="Assigned automatically" autocomplete="off"></label>
+          <div class="rules">
+            <label>Hook style<input type="text" id="af-hook_style" list="dl-hs" value="${v('hook_style')}" autocomplete="off"></label>
+            <label>Offer type<input type="text" id="af-offer_type" list="dl-ot" value="${v('offer_type')}" autocomplete="off"></label>
+          </div>
+          <label class="field">Parent creative (blank if original)<input type="text" id="af-parent" list="dl-parent" value="${v('parent')}" placeholder="Pick the ad this is a variation of" autocomplete="off"></label>
+          <fieldset class="checks"><legend>What changed from the parent</legend>${CHANGE_OPTS.map((c) => `<label><input type="checkbox" name="af-changed" value="${esc(c)}" ${changed.has(c) ? 'checked' : ''}>${esc(c)}</label>`).join('')}</fieldset>
+          <label class="field">Visual (person, hair, outfit, setting)<textarea id="af-visual" rows="2">${v('visual')}</textarea></label>
+          <div class="rules">
+            <label>Sound<input type="text" id="af-sound" value="${v('sound')}"></label>
+            <label>Caption<input type="text" id="af-caption" value="${v('caption')}"></label>
+            <label>Campaign style / bid<input type="text" id="af-campaign" list="dl-camp" value="${v('campaign')}" autocomplete="off"></label>
+            <label>Account / BC<input type="text" id="af-account" list="dl-acc" value="${v('account')}" autocomplete="off"></label>
+            <label>Launch hour (0–23)<input type="number" id="af-launch_hour" min="0" max="23" step="1" value="${v('launch_hour')}"></label>
+          </div>
+        </div>
+      </details>
     </div>
     </div>
     ${metaAdFieldsHTML(a)}
     <h3 class="h3">Results</h3>
+    <p class="help" style="margin:-4px 0 10px">Fill these in now or come back later. Conversions are the Glitchy postbacks.</p>
     <div class="rules">
       <label>Status<select id="af-status"><option value="">Not set</option>${statuses.map((s) => `<option ${a.status === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label>
       <label>Spend ($)<input type="number" id="af-spend" min="0" step="0.01" inputmode="decimal" value="${n('spend')}"></label>
@@ -1333,15 +1353,14 @@ function bindAdForm() {
     };
     if (platform === 'Meta') {
       Object.assign(rec, readMetaAdFields());
-      rec.hook = rec.hook || (rec.primary_texts && rec.primary_texts[0]) || '';
-      rec.caption = rec.caption || (rec.headlines && rec.headlines[0]) || '';
-      rec.campaign = rec.campaign_name || rec.campaign || '';
-      rec.account = rec.ad_account || rec.account || '';
+      rec.hook = (rec.primary_texts && rec.primary_texts[0]) || rec.hook || '';
+      rec.caption = (rec.headlines && rec.headlines[0]) || rec.caption || '';
+      rec.campaign = rec.ad_name || rec.campaign || '';
       rec.ad = rec.destination_url || rec.ad || '';
       rec.format = rec.format || g('format');
       rec.offer = rec.offer || g('offer');
       rec.offer_type = rec.offer_type || g('offer_type');
-      if (!rec.primary_texts.length && !rec.ad_name && !rec.campaign_name) { toast('Add the campaign name, ad name, or primary text so you can tell this Meta ad apart later.'); return; }
+      if (!rec.ad_name && !(rec.primary_texts && rec.primary_texts.length)) { toast('Add the ad name or the primary text so you can tell this Meta ad apart later.'); $('#af-ad_name') && $('#af-ad_name').focus(); return; }
     } else {
       rec.ad = g('ad'); rec.offer = g('offer'); rec.offer_type = g('offer_type'); rec.parent = g('parent');
       rec.changed = [...document.querySelectorAll('[name="af-changed"]:checked')].map((c) => c.value).join(', ');
@@ -1371,13 +1390,13 @@ function renderAds() {
   const statuses = [...new Set(ads.map((a) => a.status || 'No status'))].sort();
   const dates = [...new Set(ads.map((a) => a.date).filter(Boolean))].sort((a, b) => dateKey(b) - dateKey(a));
   el.innerHTML = `
-    <div class="sum-head"><div><h1>Ads</h1><p class="lede" style="margin-bottom:0">One row per launch, with its results. Everything on Summary, Keywords and Patterns is worked out from these rows. Click a row to see details, edit it, or make a variation.</p></div>
+    <div class="page-head"><div><h1>Ads</h1><p class="lede">One row per launch, with its results. Click a row to see details, edit it, or make a variation.</p></div>
       ${adForm.open ? '' : '<button class="btn primary" id="new-ad">Log an ad</button>'}</div>
     <div style="height:20px"></div>
     ${adForm.open ? adFormHTML() : ''}
     ${ads.length ? `
     <div class="toolbar" style="${adForm.open ? 'margin-top:20px' : ''}">
-      <input type="search" id="q" placeholder="Search by Creative ID, hook, or paste a TikTok link…" aria-label="Search ads" value="${esc(adsFilter.q)}">
+      <input type="search" id="q" placeholder="Search by hook, ad name, Creative ID, or link…" aria-label="Search ads" value="${esc(adsFilter.q)}">
       <select id="fv" aria-label="Verdict"><option value="">All verdicts</option>${['Winner', 'Watch', 'Too early', 'Kill', 'Disapproved', 'Banned'].map((v) => `<option ${adsFilter.verdict === v ? 'selected' : ''}>${v}</option>`).join('')}</select>
       <select id="fs" aria-label="Status"><option value="">All statuses</option>${statuses.map((s) => `<option ${adsFilter.status === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
       <select id="fd" aria-label="Launch day"><option value="">All days</option>${dates.map((d) => `<option ${adsFilter.date === d ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>
@@ -1404,7 +1423,7 @@ function renderAds() {
   const draw = () => {
     const q = adsFilter.q.toLowerCase();
     let rows = ads.filter((a) =>
-      (!q || [a.creative_id, a.hook, a.caption, a.sound, a.notes, a.visual, a.status, a.offer, a.campaign, a.campaign_name, a.adset_name, a.ad_name, a.facebook_page, a.ad_account, a.ad, a.ad ? linkKey(a.ad) : '', ...(a.primary_texts || []), ...(a.headlines || [])].join(' ').toLowerCase().includes(q) || (/video\/\d/.test(q) && a.ad && linkKey(a.ad) === linkKey(q))) &&
+      (!q || [a.creative_id, a.hook, a.caption, a.sound, a.notes, a.visual, a.status, a.offer, a.campaign, a.adset_name, a.ad_name, a.ad, a.ad ? linkKey(a.ad) : '', ...(a.primary_texts || []), ...(a.headlines || [])].join(' ').toLowerCase().includes(q) || (/video\/\d/.test(q) && a.ad && linkKey(a.ad) === linkKey(q))) &&
       (!adsFilter.verdict || verdict(a).t === adsFilter.verdict) &&
       (!adsFilter.status || (a.status || 'No status') === adsFilter.status) &&
       (!adsFilter.date || a.date === adsFilter.date));
@@ -2773,7 +2792,7 @@ function renderWinners() {
   const folder = (state.driveFolder && state.driveFolder.url) || '';
   el.innerHTML = `
     <h1>Winners</h1>
-    <p class="lede">Ads found in the Meta Ad Library. Open the saved Drive copy first — Library links can die when an ad stops running. ${plural(all.length, 'winner')} saved, ${plural(all.filter((w) => w.saved_file_url).length, 'with a saved copy', 'with saved copies')}.</p>
+    <p class="lede">Ads found in the Meta Ad Library. Open the saved copy first. Library links can stop working when an ad ends. ${plural(all.length, 'winner')} saved, ${plural(all.filter((w) => w.saved_file_url).length, 'with a saved copy', 'with saved copies')}.</p>
     ${open ? winnerDetailHTML(open) : ''}
     <div class="toolbar">
       <input type="search" id="w-q" placeholder="Search advertiser, copy, Library ID…" value="${esc(winnersUI.q)}" aria-label="Search winners">
@@ -2875,9 +2894,9 @@ function renderPlaybook() {
   const rows = playUI.season ? all.filter((p) => [...(p.season_tags || []), ...(p.month_tags || [])].includes(playUI.season)) : all;
   el.innerHTML = `
     <h1>Playbook</h1>
-    <p class="lede">Patterns pulled from winning ads, tagged by season or month, with the example winners that show the pattern.</p>
+    <p class="lede">This is where winning patterns will live: what keeps working, which season it fits, and the example ads that show it.</p>
     ${seasons.length ? `<div class="toolbar"><select id="pb-season" aria-label="Season or month"><option value="">All seasons and months</option>${seasons.map((s) => `<option ${playUI.season === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div>` : ''}
-    ${rows.length ? `<div class="stack">${rows.map((p) => playCardHTML(p)).join('')}</div>` : `<div class="panel empty"><h2>No patterns yet</h2><p class="note">Ideator writes playbook patterns after breakdowns are in. Each pattern links back to the winner ads it came from.</p></div>`}`;
+    ${rows.length ? `<div class="stack">${rows.map((p) => playCardHTML(p)).join('')}</div>` : `<div class="panel empty"><h2>No patterns yet</h2><p class="note">When Ideator studies the winners, each pattern will show up here with season tags and links back to the example ads. Nothing is launched from this page.</p></div>`}`;
   const sel = $('#pb-season'); if (sel) sel.addEventListener('change', () => { playUI.season = sel.value; renderPlaybook(); });
   el.querySelectorAll('[data-wopen]').forEach((b) => b.addEventListener('click', () => { winnersUI.open = b.dataset.wopen; go('winners'); }));
 }
@@ -2901,13 +2920,13 @@ function renderBriefs() {
   const open = briefsUI.open ? all.find((b) => b.id === briefsUI.open) : (rows[0] || null);
   el.innerHTML = `
     <h1>Briefs</h1>
-    <p class="lede">Each brief is a new creative based on one winner. Approve or reject it here. Nothing is approved automatically, and approving a brief does not launch an ad or spend money.</p>
+    <p class="lede">A brief is a new ad idea based on one winner. You approve or reject it here. Nothing is approved automatically, and approving a brief does not launch an ad or spend money.</p>
     <div class="toolbar">
       <div class="seg" role="group" aria-label="Brief status">
         ${[['', 'All'], ['pending', 'Pending'], ['approved', 'Approved'], ['rejected', 'Rejected']].map(([k, l]) => `<button data-bst="${k}" aria-pressed="${briefsUI.status === k}">${l}</button>`).join('')}
       </div>
     </div>
-    ${!all.length ? `<div class="panel empty"><h2>No briefs yet</h2><p class="note">Open a winner and tap Start a brief, or wait for Ideator to write one. New briefs always start as pending.</p></div>` : `
+    ${!all.length ? `<div class="panel empty"><h2>No briefs yet</h2><p class="note">Open a winner and tap Start a brief, or wait for Ideator to write one. Each brief will show the original winner next to the new idea, with Approve and Reject buttons. New briefs always start as pending.</p></div>` : `
       <div class="detail-layout">
         <div class="stack">${rows.map((b) => `<button class="brief-card" data-bopen="${esc(b.id)}" style="text-align:left;cursor:pointer;width:100%"><div class="toolbar" style="margin:0;justify-content:space-between"><b>${esc(b.title || b.id)}</b><span class="tag t-${esc(b.status || 'pending')}">${esc(b.status || 'pending')}</span></div><div class="small">${esc((winnerById(b.winner_id) || {}).advertiser || b.library_id || '')}</div></button>`).join('')}</div>
         <div>${open ? briefDetailHTML(open) : '<div class="panel empty"><p class="note">Pick a brief to review it.</p></div>'}</div>
@@ -2977,14 +2996,14 @@ function renderAssets() {
   const all = state.creativeAssets || [];
   el.innerHTML = `
     <h1>Creatives</h1>
-    <p class="lede">Finished work made from approved briefs. Open or download the file, and keep the campaign name so later results can be matched.</p>
-    ${all.length ? `<div class="asset-grid">${all.map(assetCardHTML).join('')}</div>` : `<div class="panel empty"><h2>No finished creatives yet</h2><p class="note">After you approve a brief, Static Image adds the finished file here with the model, cost, and campaign name.</p></div>`}`;
+    <p class="lede">Finished files made from approved briefs. Open or download a file here. Later results are matched by the ad name.</p>
+    ${all.length ? `<div class="asset-grid">${all.map(assetCardHTML).join('')}</div>` : `<div class="panel empty"><h2>No finished creatives yet</h2><p class="note">After you approve a brief, Static Image adds the finished file here with the format, model, cost, and ad name. This page does not launch ads.</p></div>`}`;
 }
 function assetCardHTML(c) {
   const brief = (state.briefs || []).find((b) => b.id === c.brief_id);
   const w = winnerById(c.winner_id) || (brief && winnerById(brief.winner_id));
   return `<article class="asset-card">
-    <h3>${esc(c.campaign_name || c.file_name || 'Finished creative')}</h3>
+    <h3>${esc(c.ad_name || c.file_name || c.campaign_name || 'Finished creative')}</h3>
     <div class="small">${esc(c.format || 'Format not set')} · ${esc(c.model || 'Model not set')} · ${c.cost == null ? 'cost not set' : usd(c.cost)}</div>
     <div class="small">Made by ${esc(c.producing_agent || '—')}</div>
     ${brief ? `<div class="small">From brief: ${esc(brief.title || brief.id)}</div>` : ''}
@@ -2998,57 +3017,68 @@ function assetCardHTML(c) {
 const META_CTAS = ['Learn more', 'Apply now', 'Sign up', 'Shop now', 'Download', 'Get offer', 'Subscribe', 'Contact us', 'Watch more'];
 const META_OBJECTIVES = ['Traffic', 'Leads', 'Sales', 'Awareness', 'Engagement', 'App promotion'];
 function variantInputs(name, values, placeholder) {
-  const list = (values && values.length ? values : ['']).slice();
+  const list = (values && values.length ? values : (String(name).indexOf('extra') >= 0 ? [] : [''])).slice();
   return `<div class="variant-list" data-variants="${name}">${list.map((v, i) => `<div class="rowline"><input type="text" data-variant="${name}" value="${esc(v)}" placeholder="${esc(placeholder)}${list.length > 1 ? ' ' + (i + 1) : ''}"><button type="button" class="btn" data-vdel="${name}">Remove</button></div>`).join('')}<button type="button" class="btn" data-vadd="${name}">Add another</button></div>`;
 }
 function metaAdFieldsHTML(a) {
   const v = (k) => esc(a[k] ?? '');
   const briefs = (state.briefs || []).filter((b) => b.status === 'approved' || b.id === a.brief_id);
   const assets = state.creativeAssets || [];
+  const primary = (a.primary_texts && a.primary_texts[0]) || a.hook || '';
+  const headline = (a.headlines && a.headlines[0]) || a.caption || '';
+  const extraPrimary = (a.primary_texts || []).slice(1);
+  const extraHeadlines = (a.headlines || []).slice(1);
   return `<div class="meta-only" id="af-meta-fields" hidden>
-    <h3 class="h3">Meta launch details</h3>
-    <p class="note">These fields are only for Facebook and Instagram ads. Logging them here does not launch the ad.</p>
-    <div class="rules">
-      <label>Ad account<input type="text" id="af-ad_account" value="${v('ad_account')}"></label>
-      <label>Facebook Page<input type="text" id="af-facebook_page" value="${v('facebook_page')}"></label>
-      <label>Campaign name<input type="text" id="af-campaign_name" value="${v('campaign_name')}"></label>
-      <label>Ad set name<input type="text" id="af-adset_name" value="${v('adset_name')}"></label>
-      <label>Ad name<input type="text" id="af-ad_name" value="${v('ad_name')}"></label>
-      <label>Objective<input type="text" id="af-objective" list="dl-obj" value="${v('objective')}"></label>
-      <label>Daily budget ($)<input type="number" id="af-daily_budget" min="0" step="0.01" value="${a.daily_budget == null ? '' : a.daily_budget}"></label>
-      <label>Format<input type="text" id="af-meta-format" value="${v('format')}" placeholder="Video, image, carousel"></label>
+    <h3 class="h3">The Meta ad</h3>
+    <p class="note">A short log of the Facebook or Instagram ad. This does not launch it.</p>
+    <div class="stack" style="gap:10px">
+      <label class="field">Ad name<input type="text" id="af-ad_name" value="${v('ad_name')}" placeholder="The name you will use in Glitchy"><span class="help">Use this same name later when matching results.</span></label>
+      <div class="rules">
+        <label>Format<input type="text" id="af-meta-format" value="${v('format')}" placeholder="Video, image, or carousel"></label>
+        <label>Call to action<input type="text" id="af-cta" list="dl-cta" value="${v('cta')}" placeholder="Learn more"></label>
+      </div>
+      <label class="field">Primary text<textarea id="af-primary-main" data-variant="primary" rows="3" placeholder="The main words on the ad">${esc(primary)}</textarea></label>
+      <label class="field">Headline<input type="text" id="af-headline-main" data-variant="headline" value="${esc(headline)}" placeholder="The short line under the image"></label>
     </div>
-    <label class="field" style="margin-top:10px">Media link<input type="url" id="af-media_url" value="${v('media_url')}" placeholder="Drive or file link"></label>
-    <h3 class="h3">Primary text variants</h3>
-    ${variantInputs('primary', a.primary_texts || (a.hook ? [a.hook] : []), 'Primary text')}
-    <h3 class="h3">Headline variants</h3>
-    ${variantInputs('headline', a.headlines || (a.caption ? [a.caption] : []), 'Headline')}
-    <div class="rules" style="margin-top:10px">
-      <label>Description<input type="text" id="af-description" value="${v('description')}"></label>
-      <label>Call to action<input type="text" id="af-cta" list="dl-cta" value="${v('cta')}"></label>
-      <label>Destination URL<input type="url" id="af-destination_url" value="${v('destination_url')}"></label>
-      <label>Display link<input type="text" id="af-display_link" value="${v('display_link')}"></label>
-      <label>Placements<input type="text" id="af-placements" value="${v('placements')}" placeholder="Facebook Feed, Instagram Stories…"></label>
-    </div>
-    <div class="rules" style="margin-top:10px">
-      <label>Linked brief<select id="af-brief_id"><option value="">None</option>${briefs.map((b) => `<option value="${esc(b.id)}" ${a.brief_id === b.id ? 'selected' : ''}>${esc(b.title || b.id)}</option>`).join('')}</select></label>
-      <label>Linked creative<select id="af-creative_asset_id"><option value="">None</option>${assets.map((c) => `<option value="${esc(c.id)}" ${a.creative_asset_id === c.id ? 'selected' : ''}>${esc(c.campaign_name || c.id)}</option>`).join('')}</select></label>
-    </div>
+    <details class="more">
+      <summary>More details</summary>
+      <div class="stack" style="gap:10px">
+        <label class="field">Ad set name<input type="text" id="af-adset_name" value="${v('adset_name')}"></label>
+        <label class="field">Media link<input type="url" id="af-media_url" value="${v('media_url')}" placeholder="Drive or file link"></label>
+        <div>
+          <div class="small" style="margin-bottom:6px">Extra primary texts</div>
+          ${variantInputs('primary-extra', extraPrimary, 'Another primary text')}
+        </div>
+        <div>
+          <div class="small" style="margin-bottom:6px">Extra headlines</div>
+          ${variantInputs('headline-extra', extraHeadlines, 'Another headline')}
+        </div>
+        <div class="rules">
+          <label>Description<input type="text" id="af-description" value="${v('description')}"></label>
+          <label>Destination URL<input type="url" id="af-destination_url" value="${v('destination_url')}"></label>
+          <label>Display link<input type="text" id="af-display_link" value="${v('display_link')}"></label>
+          <label>Placements<input type="text" id="af-placements" value="${v('placements')}" placeholder="Facebook Feed, Instagram Stories…"></label>
+        </div>
+        <div class="rules">
+          <label>Linked brief<select id="af-brief_id"><option value="">None</option>${briefs.map((b) => `<option value="${esc(b.id)}" ${a.brief_id === b.id ? 'selected' : ''}>${esc(b.title || b.id)}</option>`).join('')}</select></label>
+          <label>Linked creative<select id="af-creative_asset_id"><option value="">None</option>${assets.map((c) => `<option value="${esc(c.id)}" ${a.creative_asset_id === c.id ? 'selected' : ''}>${esc(c.ad_name || c.file_name || c.id)}</option>`).join('')}</select></label>
+        </div>
+      </div>
+    </details>
     <h3 class="h3">Preview</h3>
     <div id="af-preview">${metaPreviewHTML(a)}</div>
     <datalist id="dl-cta">${META_CTAS.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
-    <datalist id="dl-obj">${META_OBJECTIVES.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
   </div>`;
 }
 function metaPreviewHTML(a) {
-  const page = a.facebook_page || 'Your Page';
+  const page = a.ad_name || 'Your ad';
   const text = (a.primary_texts && a.primary_texts[0]) || a.hook || 'Primary text shows here.';
   const headline = (a.headlines && a.headlines[0]) || a.caption || 'Headline';
   const desc = a.description || a.display_link || '';
   const cta = a.cta || 'Learn more';
   const media = a.media_url ? 'Media linked' : 'Image or video';
   return `<div class="ad-preview" aria-label="Ad preview">
-    <div class="ap-head"><div class="ap-avatar">${esc((page[0] || 'P').toUpperCase())}</div><div><div class="ap-page">${esc(page)}</div><div class="ap-spon">Sponsored</div></div></div>
+    <div class="ap-head"><div class="ap-avatar">${esc((page[0] || 'A').toUpperCase())}</div><div><div class="ap-page">${esc(page)}</div><div class="ap-spon">Sponsored</div></div></div>
     <div class="ap-text">${esc(text)}</div>
     <div class="ap-media">${esc(media)}</div>
     <div class="ap-foot"><div><div class="small">${esc(a.display_link || '')}</div><b>${esc(headline)}</b><div class="small">${esc(desc)}</div></div><div class="ap-cta">${esc(cta)}</div></div>
@@ -3059,18 +3089,15 @@ function readVariantList(name) {
 }
 function readMetaAdFields() {
   const g = (id) => { const el = $('#' + id); return el ? el.value.trim() : ''; };
+  const primaryMain = ($('#af-primary-main') && $('#af-primary-main').value.trim()) || '';
+  const headlineMain = ($('#af-headline-main') && $('#af-headline-main').value.trim()) || '';
   return {
-    ad_account: g('af-ad_account'),
-    facebook_page: g('af-facebook_page'),
-    campaign_name: g('af-campaign_name'),
     adset_name: g('af-adset_name'),
     ad_name: g('af-ad_name'),
-    objective: g('af-objective'),
-    daily_budget: money(g('af-daily_budget')),
     format: g('af-meta-format'),
     media_url: g('af-media_url'),
-    primary_texts: readVariantList('primary'),
-    headlines: readVariantList('headline'),
+    primary_texts: [primaryMain, ...readVariantList('primary-extra')].filter(Boolean),
+    headlines: [headlineMain, ...readVariantList('headline-extra')].filter(Boolean),
     description: g('af-description'),
     cta: g('af-cta'),
     destination_url: g('af-destination_url'),
@@ -3084,13 +3111,8 @@ function readMetaAdFields() {
 function metaAdDetailRows(a) {
   if (platformOf(a) !== 'Meta') return [];
   return [
-    ['Ad account', esc(a.ad_account)],
-    ['Facebook Page', esc(a.facebook_page)],
-    ['Campaign name', esc(a.campaign_name)],
-    ['Ad set name', esc(a.adset_name)],
     ['Ad name', esc(a.ad_name)],
-    ['Objective', esc(a.objective)],
-    ['Daily budget', a.daily_budget == null ? '' : usd(a.daily_budget)],
+    ['Ad set name', esc(a.adset_name)],
     ['Media', a.media_url ? `<a href="${esc(a.media_url)}" target="_blank" rel="noopener">${esc(a.media_url)}</a>` : ''],
     ['Primary texts', esc((a.primary_texts || []).join('\n'))],
     ['Headlines', esc((a.headlines || []).join('\n'))],
@@ -3112,7 +3134,7 @@ function syncAdFormPlatform() {
 function refreshMetaPreview() {
   const box = $('#af-preview');
   if (!box) return;
-  box.innerHTML = metaPreviewHTML({ ...readMetaAdFields(), facebook_page: ($('#af-facebook_page') || {}).value });
+  box.innerHTML = metaPreviewHTML(readMetaAdFields());
 }
 function bindMetaAdForm() {
   const plat = $('#af-platform');
@@ -3129,7 +3151,7 @@ function bindMetaAdForm() {
       if (!wrap) return;
       const row = document.createElement('div');
       row.className = 'rowline';
-      row.innerHTML = `<input type="text" data-variant="${esc(add.dataset.vadd)}" placeholder="${add.dataset.vadd === 'headline' ? 'Headline' : 'Primary text'}"><button type="button" class="btn" data-vdel="${esc(add.dataset.vadd)}">Remove</button>`;
+      row.innerHTML = `<input type="text" data-variant="${esc(add.dataset.vadd)}" placeholder="${add.dataset.vadd.indexOf('headline') >= 0 ? 'Another headline' : 'Another primary text'}"><button type="button" class="btn" data-vdel="${esc(add.dataset.vadd)}">Remove</button>`;
       wrap.insertBefore(row, add);
     }
     if (del) {

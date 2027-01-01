@@ -104,7 +104,7 @@ Every pipeline record needs a stable `id`. Library IDs are **strings**, never nu
 | `ads` (Meta launches) | Housekeeper | `id` |
 | `spend` | Housekeeper | existing spend rules |
 
-Phase 2: keep `campaign_name` on `creativeAssets` and on launched Meta ads so Glitchy results can be matched later by campaign name. Do not invent Glitchy result rows yet.
+Phase 2: match Glitchy results by **ad name**. On a launched Meta ad, keep `ad_name` filled. On a finished creative, keep `ad_name` filled with the same name. Do not invent Glitchy result rows yet. Housekeeper should not send ad account, Facebook Page, campaign name, objective, or daily budget.
 
 ### Winner
 
@@ -197,7 +197,7 @@ New briefs are always `"status": "pending"`. Agents must never set `approved`.
   "model": "static image",
   "cost": 4.5,
   "producing_agent": "Static Image",
-  "campaign_name": "GS-haul-receipt-jan",
+  "ad_name": "haul-receipt-v1",
   "created_at": "2027-01-01T00:00:00.000Z"
 }
 ```
@@ -212,13 +212,8 @@ TikTok ads keep their old fields. A Meta launch uses `platform: "Meta"` plus the
   "platform": "Meta",
   "date": "1/1",
   "launch_date": "2027-01-01",
-  "ad_account": "Main Meta",
-  "facebook_page": "Daily Grocery Finds",
-  "campaign_name": "GS-haul-receipt-jan",
   "adset_name": "US 25-54",
   "ad_name": "haul-receipt-v1",
-  "objective": "Traffic",
-  "daily_budget": 20,
   "format": "image",
   "media_url": "https://drive.google.com/file/d/FILE_ID/view",
   "primary_texts": ["Your grocery total does not have to stay this high."],
@@ -231,7 +226,7 @@ TikTok ads keep their old fields. A Meta launch uses `platform: "Meta"` plus the
   "status": "Live",
   "brief_id": "br-example-1",
   "creative_asset_id": "ca-example-1",
-  "campaign": "GS-haul-receipt-jan",
+  "campaign": "haul-receipt-v1",
   "hook": "Your grocery total does not have to stay this high.",
   "spend": null,
   "conversions": null,
@@ -264,7 +259,7 @@ Plain-text guides an agent can fetch:
 
 **Spend:** follow the recurring-spend rules above. Same platform, same `what`, same amount, date within 3 days (2 for weekly) means the charge is already logged.
 
-**Launched Meta ads:** before adding, look for an existing Meta ad with the same `campaign_name` + `ad_name`, or the same `id`. If it exists, update results on that row. Link `brief_id` and `creative_asset_id` when you know them. Keep `campaign_name` filled for phase 2 Glitchy matching.
+**Launched Meta ads:** before adding, look for an existing Meta ad with the same `ad_name`, or the same `id`. If it exists, update results on that row. Link `brief_id` and `creative_asset_id` when you know them. Keep `ad_name` filled. Phase 2 will match Glitchy results by ad name. Do not send `ad_account`, `facebook_page`, `campaign_name`, `objective`, or `daily_budget`. If an older row already has those values, leave them in place.
 
 ## Ad Finder
 
@@ -302,6 +297,6 @@ Plain-text guides an agent can fetch:
 
 **When to work:** only briefs whose `status` is `approved`. Skip pending and rejected briefs.
 
-**Check before adding:** if a `creativeAssets` row already has the same `brief_id` and `file_url`, do not add another. Fill `campaign_name` so results can be matched later.
+**Check before adding:** if a `creativeAssets` row already has the same `brief_id` and `file_url`, do not add another. Fill `ad_name` so results can be matched later.
 
 **Never** mark a brief approved, and never launch the finished file as an ad. Housekeeper logs the launch after the owner runs it.
