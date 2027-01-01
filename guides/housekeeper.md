@@ -36,9 +36,12 @@ TikTok entries stay as they are. A Meta launch is an `ads` row with `platform` s
 
 - `ad_name` — required. This is the Glitchy matching key.
 - `adset_name` when you know it
-- `format`, `media_url`
+- `format` — one of: `Single image`, `Video`, `Carousel`
+- `media_url`
 - `primary_texts` (array), `headlines` (array)
-- `description`, `cta`, `destination_url`, `display_link`, `placements`
+- `description` — the small line under the headline, optional
+- `cta` — one of: `Learn more`, `Sign up`, `Get offer`, `Apply now`, `Shop now`, `Download`, `Get quote`, `Subscribe`, `Contact us`, `Book now`, `Order now`, `Watch more`, `Send message`, `No button`. Default `Learn more`.
+- `destination_url`, `display_link`, `placements`
 - `launch_date` (`YYYY-MM-DD`) and `date` (short `M/D` is fine)
 - `status`
 - `brief_id` and `creative_asset_id` when you know them
@@ -55,6 +58,8 @@ Do **not** send these fields:
 
 If an older row already has those values, leave them in place. Do not wipe them.
 
+If an older row has free-text `format` or `cta`, keep the original wording in `format_original` or `cta_original`, and write the closest allowed value into `format` or `cta`.
+
 Example:
 
 ```json
@@ -65,7 +70,7 @@ Example:
   "launch_date": "2027-01-01",
   "adset_name": "US 25-54",
   "ad_name": "haul-receipt-v1",
-  "format": "image",
+  "format": "Single image",
   "media_url": "https://drive.google.com/file/d/FILE_ID/view",
   "primary_texts": ["Your grocery total does not have to stay this high."],
   "headlines": ["$500 grocery card sweepstakes"],

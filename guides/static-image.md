@@ -29,7 +29,7 @@ Do not write to the old `creatives` collection. That library is for TikTok. Fini
   "winner_id": "w-1966725048070912",
   "file_url": "https://drive.google.com/file/d/FILE_ID/view",
   "file_name": "haul-receipt-v1.jpg",
-  "format": "image",
+  "format": "Single image",
   "model": "static image",
   "cost": 4.5,
   "producing_agent": "Static Image",

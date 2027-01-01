@@ -193,7 +193,7 @@ New briefs are always `"status": "pending"`. Agents must never set `approved`.
   "winner_id": "w-1966725048070912",
   "file_url": "https://drive.google.com/file/d/FILE_ID/view",
   "file_name": "haul-receipt-v1.jpg",
-  "format": "image",
+  "format": "Single image",
   "model": "static image",
   "cost": 4.5,
   "producing_agent": "Static Image",
@@ -206,6 +206,12 @@ New briefs are always `"status": "pending"`. Agents must never set `approved`.
 
 TikTok ads keep their old fields. A Meta launch uses `platform: "Meta"` plus the fields below. Logging a launch does not publish the ad.
 
+Allowed `format` values: `Single image`, `Video`, `Carousel`.
+
+Allowed `cta` values: `Learn more`, `Sign up`, `Get offer`, `Apply now`, `Shop now`, `Download`, `Get quote`, `Subscribe`, `Contact us`, `Book now`, `Order now`, `Watch more`, `Send message`, `No button`. Default is `Learn more`.
+
+If an older row has free-text format or CTA, keep the original in `format_original` or `cta_original` and store the closest allowed value in `format` or `cta`.
+
 ```json
 {
   "id": "m-example-meta-1",
@@ -214,7 +220,7 @@ TikTok ads keep their old fields. A Meta launch uses `platform: "Meta"` plus the
   "launch_date": "2027-01-01",
   "adset_name": "US 25-54",
   "ad_name": "haul-receipt-v1",
-  "format": "image",
+  "format": "Single image",
   "media_url": "https://drive.google.com/file/d/FILE_ID/view",
   "primary_texts": ["Your grocery total does not have to stay this high."],
   "headlines": ["$500 grocery card sweepstakes"],

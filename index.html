@@ -1360,6 +1360,8 @@ function bindAdForm() {
       rec.format = rec.format || g('format');
       rec.offer = rec.offer || g('offer');
       rec.offer_type = rec.offer_type || g('offer_type');
+      if (existing && existing.format && !isExactMetaFormat(existing.format) && !rec.format_original) rec.format_original = existing.format;
+      if (existing && existing.cta && !isExactMetaCta(existing.cta) && !rec.cta_original) rec.cta_original = existing.cta;
       if (!rec.ad_name && !(rec.primary_texts && rec.primary_texts.length)) { toast('Add the ad name or the primary text so you can tell this Meta ad apart later.'); $('#af-ad_name') && $('#af-ad_name').focus(); return; }
     } else {
       rec.ad = g('ad'); rec.offer = g('offer'); rec.offer_type = g('offer_type'); rec.parent = g('parent');
@@ -3014,8 +3016,62 @@ function assetCardHTML(c) {
   </article>`;
 }
 
-const META_CTAS = ['Learn more', 'Apply now', 'Sign up', 'Shop now', 'Download', 'Get offer', 'Subscribe', 'Contact us', 'Watch more'];
+const META_FORMATS = ['Single image', 'Video', 'Carousel'];
+const META_CTAS = ['Learn more', 'Sign up', 'Get offer', 'Apply now', 'Shop now', 'Download', 'Get quote', 'Subscribe', 'Contact us', 'Book now', 'Order now', 'Watch more', 'Send message', 'No button'];
 const META_OBJECTIVES = ['Traffic', 'Leads', 'Sales', 'Awareness', 'Engagement', 'App promotion'];
+function metaKey(s) { return String(s || '').trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' '); }
+function isExactMetaFormat(raw) { return META_FORMATS.some((x) => metaKey(x) === metaKey(raw)); }
+function isExactMetaCta(raw) { return META_CTAS.some((x) => metaKey(x) === metaKey(raw)); }
+function closestMetaOption(raw, options, fallback) {
+  const t = metaKey(raw);
+  if (!t) return fallback;
+  const exact = options.find((o) => metaKey(o) === t);
+  if (exact) return exact;
+  const hit = options.find((o) => t.includes(metaKey(o)) || metaKey(o).includes(t));
+  if (hit) return hit;
+  let best = fallback, score = 0;
+  options.forEach((o) => {
+    const a = metaKey(o), b = t;
+    let n = 0;
+    for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] === b[i]) n++;
+    if (n > score) { score = n; best = o; }
+  });
+  return best;
+}
+function mapMetaFormat(raw) {
+  const t = metaKey(raw);
+  if (!t) return '';
+  if (isExactMetaFormat(raw)) return META_FORMATS.find((x) => metaKey(x) === t);
+  if (/carousel|slide/.test(t)) return 'Carousel';
+  if (/video|reel|mp4/.test(t)) return 'Video';
+  if (/image|static|photo|picture|single/.test(t)) return 'Single image';
+  return closestMetaOption(raw, META_FORMATS, 'Single image');
+}
+function mapMetaCta(raw) {
+  const t = metaKey(raw);
+  if (!t) return 'Learn more';
+  if (isExactMetaCta(raw)) return META_CTAS.find((x) => metaKey(x) === t);
+  if (/no button|none|no cta|without/.test(t)) return 'No button';
+  if (/sign ?up|register/.test(t)) return 'Sign up';
+  if (/apply/.test(t)) return 'Apply now';
+  if (/shop|buy/.test(t)) return 'Shop now';
+  if (/download|install/.test(t)) return 'Download';
+  if (/quote/.test(t)) return 'Get quote';
+  if (/offer|deal/.test(t)) return 'Get offer';
+  if (/subscri/.test(t)) return 'Subscribe';
+  if (/contact|call|email/.test(t)) return 'Contact us';
+  if (/book|reserv/.test(t)) return 'Book now';
+  if (/order/.test(t)) return 'Order now';
+  if (/watch|video/.test(t)) return 'Watch more';
+  if (/message|chat|messenger/.test(t)) return 'Send message';
+  if (/learn|more|see/.test(t)) return 'Learn more';
+  return closestMetaOption(raw, META_CTAS, 'Learn more');
+}
+function metaSelect(id, options, value, fallback) {
+  const mapped = value ? (options === META_FORMATS ? mapMetaFormat(value) : mapMetaCta(value)) : fallback;
+  const chosen = mapped || fallback || '';
+  return `<select id="${id}">${fallback === '' ? `<option value="">Choose one</option>` : ''}${options.map((o) => `<option ${chosen === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+}
 function variantInputs(name, values, placeholder) {
   const list = (values && values.length ? values : (String(name).indexOf('extra') >= 0 ? [] : [''])).slice();
   return `<div class="variant-list" data-variants="${name}">${list.map((v, i) => `<div class="rowline"><input type="text" data-variant="${name}" value="${esc(v)}" placeholder="${esc(placeholder)}${list.length > 1 ? ' ' + (i + 1) : ''}"><button type="button" class="btn" data-vdel="${name}">Remove</button></div>`).join('')}<button type="button" class="btn" data-vadd="${name}">Add another</button></div>`;
@@ -3034,11 +3090,12 @@ function metaAdFieldsHTML(a) {
     <div class="stack" style="gap:10px">
       <label class="field">Ad name<input type="text" id="af-ad_name" value="${v('ad_name')}" placeholder="The name you will use in Glitchy"><span class="help">Use this same name later when matching results.</span></label>
       <div class="rules">
-        <label>Format<input type="text" id="af-meta-format" value="${v('format')}" placeholder="Video, image, or carousel"></label>
-        <label>Call to action<input type="text" id="af-cta" list="dl-cta" value="${v('cta')}" placeholder="Learn more"></label>
+        <label>Format${metaSelect('af-meta-format', META_FORMATS, a.format, '')}<span class="help">Single image, Video, or Carousel.</span></label>
+        <label>Call to action${metaSelect('af-cta', META_CTAS, a.cta, 'Learn more')}<span class="help">The button on the ad. Learn more is the usual choice.</span></label>
       </div>
       <label class="field">Primary text<textarea id="af-primary-main" data-variant="primary" rows="3" placeholder="The main words on the ad">${esc(primary)}</textarea></label>
       <label class="field">Headline<input type="text" id="af-headline-main" data-variant="headline" value="${esc(headline)}" placeholder="The short line under the image"></label>
+      <label class="field">Description<input type="text" id="af-description" value="${v('description')}" placeholder="Optional"><span class="help">The small line under the headline (optional).</span></label>
     </div>
     <details class="more">
       <summary>More details</summary>
@@ -3054,7 +3111,6 @@ function metaAdFieldsHTML(a) {
           ${variantInputs('headline-extra', extraHeadlines, 'Another headline')}
         </div>
         <div class="rules">
-          <label>Description<input type="text" id="af-description" value="${v('description')}"></label>
           <label>Destination URL<input type="url" id="af-destination_url" value="${v('destination_url')}"></label>
           <label>Display link<input type="text" id="af-display_link" value="${v('display_link')}"></label>
           <label>Placements<input type="text" id="af-placements" value="${v('placements')}" placeholder="Facebook Feed, Instagram Stories…"></label>
@@ -3066,22 +3122,21 @@ function metaAdFieldsHTML(a) {
       </div>
     </details>
     <h3 class="h3">Preview</h3>
-    <div id="af-preview">${metaPreviewHTML(a)}</div>
-    <datalist id="dl-cta">${META_CTAS.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
+    <div id="af-preview">${metaPreviewHTML({ ...a, format: mapMetaFormat(a.format) || a.format, cta: mapMetaCta(a.cta) })}</div>
   </div>`;
 }
 function metaPreviewHTML(a) {
   const page = a.ad_name || 'Your ad';
   const text = (a.primary_texts && a.primary_texts[0]) || a.hook || 'Primary text shows here.';
   const headline = (a.headlines && a.headlines[0]) || a.caption || 'Headline';
-  const desc = a.description || a.display_link || '';
-  const cta = a.cta || 'Learn more';
-  const media = a.media_url ? 'Media linked' : 'Image or video';
+  const desc = a.description || '';
+  const cta = mapMetaCta(a.cta);
+  const media = a.media_url ? 'Media linked' : (mapMetaFormat(a.format) || 'Image or video');
   return `<div class="ad-preview" aria-label="Ad preview">
     <div class="ap-head"><div class="ap-avatar">${esc((page[0] || 'A').toUpperCase())}</div><div><div class="ap-page">${esc(page)}</div><div class="ap-spon">Sponsored</div></div></div>
     <div class="ap-text">${esc(text)}</div>
     <div class="ap-media">${esc(media)}</div>
-    <div class="ap-foot"><div><div class="small">${esc(a.display_link || '')}</div><b>${esc(headline)}</b><div class="small">${esc(desc)}</div></div><div class="ap-cta">${esc(cta)}</div></div>
+    <div class="ap-foot"><div><div class="small">${esc(a.display_link || '')}</div><b>${esc(headline)}</b>${desc ? `<div class="small">${esc(desc)}</div>` : ''}</div>${cta === 'No button' ? '' : `<div class="ap-cta">${esc(cta)}</div>`}</div>
   </div>`;
 }
 function readVariantList(name) {
@@ -3094,12 +3149,12 @@ function readMetaAdFields() {
   return {
     adset_name: g('af-adset_name'),
     ad_name: g('af-ad_name'),
-    format: g('af-meta-format'),
+    format: mapMetaFormat(g('af-meta-format')) || g('af-meta-format'),
     media_url: g('af-media_url'),
     primary_texts: [primaryMain, ...readVariantList('primary-extra')].filter(Boolean),
     headlines: [headlineMain, ...readVariantList('headline-extra')].filter(Boolean),
     description: g('af-description'),
-    cta: g('af-cta'),
+    cta: mapMetaCta(g('af-cta')),
     destination_url: g('af-destination_url'),
     display_link: g('af-display_link'),
     placements: g('af-placements'),
@@ -3116,8 +3171,11 @@ function metaAdDetailRows(a) {
     ['Media', a.media_url ? `<a href="${esc(a.media_url)}" target="_blank" rel="noopener">${esc(a.media_url)}</a>` : ''],
     ['Primary texts', esc((a.primary_texts || []).join('\n'))],
     ['Headlines', esc((a.headlines || []).join('\n'))],
+    ['Format', esc(a.format)],
+    ['Original format text', esc(a.format_original)],
     ['Description', esc(a.description)],
     ['CTA', esc(a.cta)],
+    ['Original CTA text', esc(a.cta_original)],
     ['Destination URL', a.destination_url ? `<a href="${esc(a.destination_url)}" target="_blank" rel="noopener">${esc(a.destination_url)}</a>` : ''],
     ['Display link', esc(a.display_link)],
     ['Placements', esc(a.placements)],
@@ -3143,6 +3201,7 @@ function bindMetaAdForm() {
   const form = $('#ad-form');
   if (!form) return;
   form.addEventListener('input', (e) => { if (e.target.closest('#af-meta-fields')) refreshMetaPreview(); });
+  form.addEventListener('change', (e) => { if (e.target.closest('#af-meta-fields')) refreshMetaPreview(); });
   form.addEventListener('click', (e) => {
     const add = e.target.closest('[data-vadd]');
     const del = e.target.closest('[data-vdel]');
