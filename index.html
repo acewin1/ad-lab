@@ -336,7 +336,20 @@ svg.trend .v{fill:var(--ink);font-weight:600}
 /* ============ Storage ============ */
 const STORE = 'adlab.v1';
 const DEFAULT_RULES = { minSpend: 10, winRoas: 1.3, watchRoas: 0.8, minGroup: 10 };
-function blank() { return { ads: [], spend: [], bans: [], journal: [], creatives: [], names: { accounts: [], bcs: [] }, ignored: [], imports: [], syncs: [], recurring: [], recurringSkips: [], winners: [], breakdowns: [], playbook: [], briefs: [], creativeAssets: [], unmatchedSavedFiles: [], driveFolder: { url: '', vids: 'Vids', static: 'Static' }, rules: { ...DEFAULT_RULES } }; }
+function blank() { return { ads: [], spend: [], bans: [], journal: [], creatives: [], names: { accounts: [], bcs: [] }, ignored: [], imports: [], syncs: [], syncsArchived: [], recurring: [], recurringSkips: [], winners: [], breakdowns: [], playbook: [], briefs: [], creativeAssets: [], unmatchedSavedFiles: [], driveFolder: { url: '', vids: 'Vids', static: 'Static' }, rules: { ...DEFAULT_RULES } }; }
+function archiveSheetSyncs(s) {
+  if (!s || typeof s !== 'object') return s;
+  const archived = Array.isArray(s.syncsArchived) ? s.syncsArchived.slice() : [];
+  const seen = new Set(archived.map((x) => String((x && x.url) || JSON.stringify(x))));
+  (Array.isArray(s.syncs) ? s.syncs : []).forEach((item) => {
+    if (!item) return;
+    const key = String((item && item.url) || JSON.stringify(item));
+    if (!seen.has(key)) { archived.push(item); seen.add(key); }
+  });
+  s.syncsArchived = archived;
+  s.syncs = [];
+  return s;
+}
 const PIPELINE_KINDS = ['winners', 'breakdowns', 'playbook', 'briefs', 'creativeAssets', 'unmatchedSavedFiles'];
 const PLATFORM_STORE = STORE + '.platform';
 const PLATFORM_KINDS = ['ads', 'spend', 'bans', 'journal', 'creatives', 'recurring'];
@@ -401,10 +414,10 @@ function load() {
       const out = normalizePlatforms({ ...blank(), ...s, rules: { ...DEFAULT_RULES, ...(s.rules || {}) } });
       if (!Array.isArray(out.recurring)) out.recurring = [];
       if (!Array.isArray(out.recurringSkips)) out.recurringSkips = [];
-      return normalizePipeline(out);
+      return archiveSheetSyncs(normalizePipeline(out));
     }
   } catch (e) {}
-  return normalizePipeline(blank());
+  return archiveSheetSyncs(normalizePipeline(blank()));
 }
 let state = load();
 const canSave = (() => { try { localStorage.setItem(STORE + '.t', '1'); localStorage.removeItem(STORE + '.t'); return true; } catch (e) { return false; } })();
@@ -891,33 +904,7 @@ function syncURL(url) {
   return `https://docs.google.com/spreadsheets/d/e/${m[1]}/pub?output=xlsx`; // the whole sheet
 }
 async function syncAll() {
-  if (!state.syncs.length) return;
-  const results = [];
-  for (const s of state.syncs) {
-    const url = syncURL(s.url) || s.url;
-    try {
-      const res = await fetch(url, { cache: 'no-store' });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      let rs;
-      if (/output=xlsx/.test(url)) rs = await importWorkbook(await res.arrayBuffer(), s.label || 'My sheet', 'merge');
-      else {
-        const text = await res.text();
-        if (/^\s*</.test(text)) throw new Error('html');
-        rs = [importText(text, s.label || 'Linked sheet', 'merge')];
-      }
-      const good = rs.filter((r) => r.ok && r.kind !== 'skip');
-      s.last = new Date().toISOString(); s.ok = good.length > 0;
-      s.msg = good.length ? `Read ${plural(good.length, 'tab')}` : (rs[0] && rs[0].msg) || '';
-      results.push(...rs);
-    } catch (e) {
-      s.last = new Date().toISOString(); s.ok = false;
-      s.msg = /xlsx/.test(String(e && e.message)) ? 'Couldn’t load the Excel reader — check your internet connection.' : 'Couldn’t fetch it. In Google Sheets, check File › Share › Publish to web says it’s published, then copy that link (not the normal sheet link).';
-      results.push({ name: s.label || s.url, ok: false, msg: s.msg });
-    }
-  }
-  applyRecurringCatchUp({ silent: true });
-  save(); lastLog = results; render();
-  toast(results.some((r) => r.ok && r.kind !== 'skip') ? 'Synced your sheet.' : 'Sync didn’t work — see Import & data.');
+  archiveSheetSyncs(state);
 }
 
 /* ============ Metrics ============ */
@@ -2440,18 +2427,6 @@ function renderData() {
     </div>
 
     <section class="panel" style="margin-top:16px">
-      <h2>Keep your sheet synced</h2>
-      <p class="note">Skip downloading altogether. In Google Sheets go to File › Share › Publish to web, leave everything as it is, click Publish, and paste the link here. The app then pulls your latest data every time you open it. Anyone with that link can see your whole sheet, so don’t share it.</p>
-      <div class="toolbar">
-        <input type="url" id="sync-url" placeholder="Paste your Publish to web link" style="flex:2 1 280px" aria-label="Publish to web link">
-        <input type="text" id="sync-label" placeholder="Name, e.g. My sheet" style="flex:1 1 160px" aria-label="Name">
-        <button class="btn" id="sync-add">Add link</button>
-        <button class="btn primary" id="sync-run" ${state.syncs.length ? '' : 'disabled'}>Sync now</button>
-      </div>
-      ${state.syncs.length ? `<ul class="log">${state.syncs.map((s, i) => `<li><span>${esc(s.label || s.url)}<br><span class="small">${s.last ? (s.ok ? 'Synced ' : 'Failed ') + new Date(s.last).toLocaleString() + (s.msg ? ' — ' + esc(s.msg) : '') : 'Not synced yet'}</span></span><button class="btn danger" data-unsync="${i}">Remove</button></li>`).join('')}</ul>` : ''}
-    </section>
-
-    <section class="panel" style="margin-top:16px">
       <h2>Verdict rules</h2>
       <p class="note">How each ad gets called Winner, Watch, Kill or Too early. ROAS = revenue ÷ spend.</p>
       <div class="rules">
@@ -2478,18 +2453,11 @@ function renderData() {
   el.querySelectorAll('[data-rule]').forEach((inp) => inp.addEventListener('change', () => {
     const v = Number(inp.value); if (Number.isFinite(v) && v >= 0) { state.rules[inp.dataset.rule] = v; save(); toast('Rules saved.'); }
   }));
-  $('#sync-add').addEventListener('click', () => {
-    const url = $('#sync-url').value.trim();
-    if (!syncURL(url)) { toast(/docs\.google\.com\/spreadsheets\/d\//.test(url) ? 'That’s the normal sheet link. Use File › Share › Publish to web, click Publish, and copy the link it gives you.' : 'Paste the link from File › Share › Publish to web in Google Sheets.'); return; }
-    state.syncs.push({ url, label: $('#sync-label').value.trim() }); save(); renderData();
-  });
-  $('#sync-run').addEventListener('click', syncAll);
-  el.querySelectorAll('[data-unsync]').forEach((b) => b.addEventListener('click', () => { state.syncs.splice(+b.dataset.unsync, 1); save(); renderData(); }));
   $('#bk').addEventListener('click', () => download(`ad-lab-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(state), 'application/json'));
   $('#rs').addEventListener('click', () => $('#rs-file').click());
   $('#rs-file').addEventListener('change', async (e) => {
     const f = e.target.files[0]; if (!f) return;
-    try { const s = JSON.parse(await f.text()); if (!Array.isArray(s.ads)) throw 0; state = normalizePipeline(normalizeRecurringState(normalizePlatforms({ ...blank(), ...s, rules: { ...DEFAULT_RULES, ...(s.rules || {}) } }))); applyRecurringCatchUp({ silent: true }); save(); toast('Backup restored.'); render(); }
+    try { const s = JSON.parse(await f.text()); if (!Array.isArray(s.ads)) throw 0; state = archiveSheetSyncs(normalizePipeline(normalizeRecurringState(normalizePlatforms({ ...blank(), ...s, rules: { ...DEFAULT_RULES, ...(s.rules || {}) } })))); applyRecurringCatchUp({ silent: true }); save(); toast('Backup restored.'); render(); }
     catch { toast('That file isn’t an Ad Lab backup.'); }
   });
   $('#clr').addEventListener('click', () => {
@@ -2629,9 +2597,12 @@ function mergeBriefs(local, incoming) {
   return list;
 }
 function applyGithubData(incoming) {
-  ['ads', 'spend', 'bans', 'journal', 'creatives', 'imports', 'syncs', 'recurringSkips', 'breakdowns', 'playbook', 'creativeAssets', 'unmatchedSavedFiles'].forEach((kind) => {
+  ['ads', 'spend', 'bans', 'journal', 'creatives', 'imports', 'recurringSkips', 'breakdowns', 'playbook', 'creativeAssets', 'unmatchedSavedFiles'].forEach((kind) => {
     if (Array.isArray(incoming[kind])) state[kind] = mergeByKey(state[kind], incoming[kind], kind);
   });
+  if (Array.isArray(incoming.syncsArchived)) state.syncsArchived = mergeByKey(state.syncsArchived, incoming.syncsArchived, 'syncs');
+  if (Array.isArray(incoming.syncs)) state.syncsArchived = mergeByKey(state.syncsArchived, incoming.syncs, 'syncs');
+  archiveSheetSyncs(state);
   if (Array.isArray(incoming.winners)) state.winners = mergeWinners(state.winners, incoming.winners);
   if (Array.isArray(incoming.briefs)) state.briefs = mergeBriefs(state.briefs, incoming.briefs);
   if (incoming.driveFolder && typeof incoming.driveFolder === 'object') state.driveFolder = { ...(state.driveFolder || {}), ...incoming.driveFolder };
@@ -3253,6 +3224,7 @@ window.addEventListener('drop', (e) => {
 normalizePlatforms(state);
 normalizeRecurringState(state);
 normalizePipeline(state);
+archiveSheetSyncs(state);
 applyRecurringCatchUp({ silent: true });
 if ((state.creatives || []).length) syncCreativeAds();
 if (state.ads.length && assignCreativeIds() || (state.creatives || []).length) save();
@@ -3260,9 +3232,10 @@ if (!canSave) $('#saved-note').textContent = 'This preview can’t save. Downloa
 render();
 (async () => {
   await syncFromGitHub({ silent: true });
+  archiveSheetSyncs(state);
   applyRecurringCatchUp({ silent: true });
+  save();
   render();
-  if (state.syncs.length) syncAll();
 })();
 </script>
 </body>
